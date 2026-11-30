@@ -1,0 +1,190 @@
+import Toybox.Cryptography;
+import Toybox.Lang;
+import Toybox.Test;
+
+// Bluetooth key tests. Expected values come from `go run ./cmd/blevectors`
+// (server/), which checks itself against the worked example in Tesla's
+// protocol spec before printing. Regenerate this file if the protocol changes.
+(:test)
+module BleVectors {
+    const VIN = "5YJ30123456789ABC";
+    const CLIENT_PRIV_BE = "2538cdc29a97c19c1e99a637d6cf4f8c970c118b56ede1e6323e6d162c4b30db";
+    const VEHICLE_PUB = "04c7a1f47138486aa4729971494878d33b1a24e39571f748a6e16c5955b3d877d3a6aaa0e955166474af5d32c410f439a2234137ad1bb085fd4e8813c958f11d97";
+    const ROUTING = "2c907bd76c640d360b3027dc7404efde";
+    const UUID = "1588d5a30eabc6f8fc9a951b11f6fd11";
+    const NONCE = "000102030405060708090a0b";
+    const CLIENT_PUB = "04b2b6bc68c2da0665ce656815594996c62394edd8bea905fe781a754fe6a845a714330902f225e9269d466e05b349981fda9d85cc23c6fb444aa73b629105dc6e";
+    const SHARED_X = "6b9a2844b300e6a85e4474f70b31b23de2d8f7d3e594784cdfe8318031442f8b";
+    const K = "1b2fce19967b79db696f909cff89ea9a";
+    const LOCAL_NAME = "Sade9a822faa374f8C";
+    const SESSION_REQ = "320208023a1212102c907bd76c640d360b3027dc7404efde9a03101588d5a30eabc6f8fc9a951b11f6fd1172550a4104b2b6bc68c2da0665ce656815594996c62394edd8bea905fe781a754fe6a845a714330902f225e9269d466e05b349981fda9d85cc23c6fb444aa73b629105dc6e12101588d5a30eabc6f8fc9a951b11f6fd11";
+    const SESSION_REPLY = "321212102c907bd76c640d360b3027dc7404efde3a0208029203101588d5a30eabc6f8fc9a951b11f6fd117a5c0806124104c7a1f47138486aa4729971494878d33b1a24e39571f748a6e16c5955b3d877d3a6aaa0e955166474af5d32c410f439a2234137ad1bb085fd4e8813c958f11d971a104c463f9cc0d3d26906e982ed224adde6255a0a00006a2432220a20996c1fe38331be138f8039c194b14db2198846ed7d8251e6749284d7b32ea002";
+    const UNLOCK_MSG = "320208023a1212102c907bd76c640d360b3027dc7404efde9a03101588d5a30eabc6f8fc9a951b11f6fd11a003025202095c6a80010a430a4104b2b6bc68c2da0665ce656815594996c62394edd8bea905fe781a754fe6a845a714330902f225e9269d466e05b349981fda9d85cc23c6fb444aa73b629105dc6e2a390a104c463f9cc0d3d26906e982ed224adde6120c000102030405060708090a0b180825690a00002a1001cd46f5d4b7f5dddda8723c91851321";
+    const LOCK_MSG = "320208023a1212102c907bd76c640d360b3027dc7404efde9a03101588d5a30eabc6f8fc9a951b11f6fd11a003025202095d6a80010a430a4104b2b6bc68c2da0665ce656815594996c62394edd8bea905fe781a754fe6a845a714330902f225e9269d466e05b349981fda9d85cc23c6fb444aa73b629105dc6e2a390a104c463f9cc0d3d26906e982ed224adde6120c000102030405060708090a0b180825690a00002a10e37fde325106341756b4efe9845b7cc4";
+    const RESPONSE = "321212102c907bd76c640d360b3027dc7404efde3a0208029203101588d5a30eabc6f8fc9a951b11f6fd11a003025202a2866a244a220a0c0b0a0908070605040302010010091a1078c55f4fca6b4f9544eddabe9774e509";
+    const ADD_KEY = "0a52124e82014b32002a470a430a4104b2b6bc68c2da0665ce656815594996c62394edd8bea905fe781a754fe6a845a714330902f225e9269d466e05b349981fda9d85cc23c6fb444aa73b629105dc6e20031802"; // gitleaks:allow (public test vector)
+
+    function clientKey() as Cryptography.KeyPair {
+        return TeslaKey.fromPrivateLE(Bytes.reverse(Bytes.fromHex(CLIENT_PRIV_BE)));
+    }
+
+    function sessionAfterHandshake() as TeslaSession {
+        var s = new TeslaSession(VIN);
+        var err = s.acceptSessionInfo(Bytes.fromHex(SESSION_REPLY), clientKey(), Bytes.fromHex(UUID));
+        Test.assertMessage(err == null, "handshake should be accepted, got " + err);
+        return s;
+    }
+}
+
+(:test)
+function bleAesBlockMatchesFips197(logger as Logger) as Boolean {
+    var gcm = new AesGcm(Bytes.fromHex("000102030405060708090a0b0c0d0e0f"));
+    Test.assertEqual(Bytes.toHex(gcm.block(Bytes.fromHex("00112233445566778899aabbccddeeff"))), "69c4e0d86a7b0430d8cdb78070b4c55a");
+    return true;
+}
+
+(:test)
+function bleGcmMatchesNistCase2(logger as Logger) as Boolean {
+    var gcm = new AesGcm(new [16]b);
+    var r = gcm.seal(new [12]b, new [16]b, []b);
+    Test.assertEqual(Bytes.toHex(r[0]), "0388dace60b6a392f328c2b971b2fe78");
+    Test.assertEqual(Bytes.toHex(r[1]), "ab6e47d42cec13bdf53a67b21257bddf");
+    return true;
+}
+
+(:test)
+function bleGcmMatchesTeslaSpecExample(logger as Logger) as Boolean {
+    var meta = Bytes.fromHex("000105010103021135594a333031323334353637383941424303104c463f9cc0d3d26906e982ed224adde6040400000a5f050400000007070400000002ff");
+    var gcm = new AesGcm(Bytes.fromHex(BleVectors.K));
+    var r = gcm.seal(Bytes.fromHex("dbf79447fa156674dae1caed"), Bytes.fromHex("120452020801"), TeslaProto.sha256(meta));
+    Test.assertEqual(Bytes.toHex(r[0]), "38038e8c0f2e");
+    Test.assertEqual(Bytes.toHex(r[1]), "c228e0ff64991481db3a7bbc133696c5");
+    // And it opens again; a flipped bit is rejected.
+    var opened = gcm.open(Bytes.fromHex("dbf79447fa156674dae1caed"), r[0], TeslaProto.sha256(meta), r[1]);
+    Test.assertEqual(Bytes.toHex(opened as ByteArray), "120452020801");
+    var bad = r[1].slice(0, null);
+    bad[0] = bad[0] ^ 1;
+    Test.assert(gcm.open(Bytes.fromHex("dbf79447fa156674dae1caed"), r[0], TeslaProto.sha256(meta), bad) == null);
+    return true;
+}
+
+(:test)
+function bleKeyBytesConvertCorrectly(logger as Logger) as Boolean {
+    var kp = BleVectors.clientKey();
+    Test.assertEqual(Bytes.toHex(TeslaKey.publicRaw(kp)), BleVectors.CLIENT_PUB);
+    Test.assertEqual(Bytes.toHex(TeslaKey.sharedX(kp, Bytes.fromHex(BleVectors.VEHICLE_PUB))), BleVectors.SHARED_X);
+    Test.assertEqual(Bytes.toHex(TeslaKey.sessionKey(kp, Bytes.fromHex(BleVectors.VEHICLE_PUB)) as ByteArray), BleVectors.K);
+    return true;
+}
+
+(:test)
+function bleLocalNameFromVin(logger as Logger) as Boolean {
+    Test.assertEqual(TeslaProto.localName(BleVectors.VIN), BleVectors.LOCAL_NAME);
+    return true;
+}
+
+(:test)
+function bleSessionRequestBytes(logger as Logger) as Boolean {
+    var kp = BleVectors.clientKey();
+    var b = TeslaProto.sessionRequest(TeslaKey.publicRaw(kp), Bytes.fromHex(BleVectors.ROUTING), Bytes.fromHex(BleVectors.UUID));
+    Test.assertEqual(Bytes.toHex(b), BleVectors.SESSION_REQ);
+    return true;
+}
+
+(:test)
+function bleHandshakeVerifiesCarSignature(logger as Logger) as Boolean {
+    var s = BleVectors.sessionAfterHandshake();
+    Test.assertEqual(s.counter, 6);
+    Test.assertEqual(Bytes.toHex(s.key), BleVectors.K);
+    // A tampered reply (one bit flipped near the end = in the tag) must be refused.
+    var bad = Bytes.fromHex(BleVectors.SESSION_REPLY);
+    bad[bad.size() - 1] = bad[bad.size() - 1] ^ 1;
+    var s2 = new TeslaSession(BleVectors.VIN);
+    Test.assert("bad_signature".equals(s2.acceptSessionInfo(bad, BleVectors.clientKey(), Bytes.fromHex(BleVectors.UUID))));
+    // Wrong VIN (personalization) must be refused too.
+    var s3 = new TeslaSession("5YJ3E1EA0PF000000");
+    Test.assert("bad_signature".equals(s3.acceptSessionInfo(Bytes.fromHex(BleVectors.SESSION_REPLY), BleVectors.clientKey(), Bytes.fromHex(BleVectors.UUID))));
+    return true;
+}
+
+(:test)
+function bleUnlockAndLockMessageBytes(logger as Logger) as Boolean {
+    var kp = BleVectors.clientKey();
+    var pub = TeslaKey.publicRaw(kp);
+    var s = BleVectors.sessionAfterHandshake();
+    s.counter = 7; // vectors use counter 8 (the command increments first)
+    var unlock = s.command(TeslaProto.rkePlain(TeslaProto.RKE_UNLOCK), pub, Bytes.fromHex(BleVectors.ROUTING),
+        Bytes.fromHex(BleVectors.UUID), Bytes.fromHex(BleVectors.NONCE), 2665);
+    Test.assertEqual(Bytes.toHex(unlock), BleVectors.UNLOCK_MSG);
+    // The car's encrypted reply to that unlock is accepted...
+    var replyErr = s.checkReply(Bytes.fromHex(BleVectors.RESPONSE));
+    Test.assertMessage(replyErr == null, "reply should be accepted, got " + replyErr);
+    // ...and a tampered one is not.
+    var bad = Bytes.fromHex(BleVectors.RESPONSE);
+    bad[bad.size() - 1] = bad[bad.size() - 1] ^ 1;
+    Test.assert(s.checkReply(bad) != null);
+    var s2 = BleVectors.sessionAfterHandshake();
+    s2.counter = 7;
+    var lock = s2.command(TeslaProto.rkePlain(TeslaProto.RKE_LOCK), pub, Bytes.fromHex(BleVectors.ROUTING),
+        Bytes.fromHex(BleVectors.UUID), Bytes.fromHex(BleVectors.NONCE), 2665);
+    Test.assertEqual(Bytes.toHex(lock), BleVectors.LOCK_MSG);
+    return true;
+}
+
+(:test)
+function bleAddKeyRequestBytes(logger as Logger) as Boolean {
+    Test.assertEqual(Bytes.toHex(TeslaProto.addKeyRequest(TeslaKey.publicRaw(BleVectors.clientKey()))), BleVectors.ADD_KEY);
+    return true;
+}
+
+(:test)
+function blePbVarintRoundTrip(logger as Logger) as Boolean {
+    var vals = [0, 1, 127, 128, 300, 65535, 2147483647];
+    for (var i = 0; i < vals.size(); i++) {
+        var w = new PbWriter().uint32(3, vals[i]);
+        var d = Pb.parse(w.buf);
+        Test.assertEqual(Pb.getNumber(d, 3), vals[i]);
+    }
+    return true;
+}
+
+(:test)
+function bleFramerSplitsAndRejoins(logger as Logger) as Boolean {
+    // 45-byte message → 2-byte length + 45 bytes = 47 → chunks of 20, 20, 7.
+    var msg = []b;
+    for (var i = 0; i < 45; i++) {
+        msg.add(i);
+    }
+    var chunks = Framer.split(msg, 20);
+    Test.assertEqual(chunks.size(), 3);
+    Test.assertEqual(Bytes.toHex(chunks[0].slice(0, 2)), "002d");
+    Test.assertEqual(chunks[2].size(), 7);
+
+    // Rejoin, arriving in odd pieces, with a second message glued to the end.
+    var f = new Framer();
+    var got = [] as Array<ByteArray>;
+    got.addAll(f.push(chunks[0]));
+    got.addAll(f.push(chunks[1]));
+    Test.assertEqual(got.size(), 0); // not complete yet
+    var tail = chunks[2].slice(0, null);
+    tail.addAll([0x00, 0x02, 0xAA, 0xBB]b);
+    got.addAll(f.push(tail));
+    Test.assertEqual(got.size(), 2);
+    Test.assertEqual(Bytes.toHex(got[0]), Bytes.toHex(msg));
+    Test.assertEqual(Bytes.toHex(got[1]), "aabb");
+
+    // A length over Tesla's 1024-byte limit is garbage: dropped, not buffered.
+    Test.assertEqual(f.push([0xFF, 0xFF, 0x01]b).size(), 0);
+    Test.assertEqual(f.push([0x00, 0x01, 0x07]b).size(), 1); // and the next message still works
+    return true;
+}
+
+(:test)
+function bleErrorsAreFriendly(logger as Logger) as Boolean {
+    Test.assert(BleUi.error("not_found").find("(") == null);  // plain message, no code
+    Test.assert(BleUi.error("not_paired").find("(") == null);
+    Test.assert(BleUi.error("timeout").find("(timeout)") != null); // link problems show the code
+    Test.assert(BleUi.error("fault17").find("(fault17)") != null);
+    Test.assert(BleUi.error("bad_signature").equals(BleUi.error("decode")));
+    return true;
+}

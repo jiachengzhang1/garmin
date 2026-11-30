@@ -1,0 +1,82 @@
+# Phone-free lock/unlock (Bluetooth key)
+
+**What it's for:** you go for a run, leave the phone in the car (or at home), and still lock and unlock the car from the watch.
+
+**How:** the watch becomes a Tesla key of its own. It talks to the car **directly over Bluetooth**, with no phone, no internet and no server. Everything else (climate, charging, Sentry, status) still goes through the phone and your server as before.
+
+```
+ Phone nearby:   Watch ──▶ Phone ──▶ Your server ──▶ Tesla ──▶ Car     (all features)
+ No phone:       Watch ──Bluetooth (a few metres)──────────────▶ Car     (lock / unlock only)
+```
+
+The watch uses the Bluetooth path **only when the phone is not connected**. The button then reads e.g. `Hold to unlock · BT`.
+
+---
+
+## Set it up (once, about 2 minutes, in the car)
+
+| Step | You do | The watch shows |
+|---|---|---|
+| 0 | Open the app once with the phone nearby. The watch learns the car's VIN from your server. | (normal home screen) |
+| 1 | Sit in the car with your **key card**. On the watch: **DOWN → Bluetooth key → Set up → START**. | `Finding car…` |
+| 2 | Tap the **key card** on the console (behind the cup holders), then tap **Confirm** on the car screen. Press **START** on the watch. | `Tap key card on the console…` |
+| 3 | Wait for the check mark. | `Lock/unlock now works without phone.` ✅ |
+
+Then, strongly recommended: **turn on PIN to Drive** (car: *Controls → Safety → PIN to Drive*). See "Why PIN to Drive" below.
+
+**Check it any time:** *Bluetooth key → Check key* (near the car).
+
+## Use it
+
+| Situation | What to do |
+|---|---|
+| Phone not with you, car locked | On the home screen, **hold START** (or press and hold the screen) |
+| Phone not with you, car unlocked | Press **START** |
+| The button shows the wrong action (the last known state is old) | **DOWN** opens the *Bluetooth key* menu with both **Lock** and **Unlock** |
+| `Car not found. Get closer.` | Walk to within a few metres; Bluetooth range is short |
+| `Car doesn't know this watch. Set up again.` | The key was removed from the car: repeat setup |
+
+Hold-to-unlock and *Unlock only on wrist* apply here too, and so does the server's `unlock` switch (the watch remembers it from the last status).
+
+## Remove it
+
+1. **Watch:** *Bluetooth key → Remove from watch*. This deletes the watch's private key.
+2. **Car:** *Controls → Locks* → find the extra phone key → delete. **Do this too**: the car keeps trusting the key until you delete it there.
+
+Lost watch? Do **step 2** at once (the car screen, or with the Tesla app if it lists keys). That alone is enough.
+
+---
+
+## How it works (for the curious)
+
+- **The key.** On first setup the watch makes a P-256 key pair. The private half stays in the app's storage on the watch and never leaves it. The car is told the public half.
+- **Adding it.** Exactly like adding a new phone key: the watch sends "please add this key", and the car only accepts it after the **key card tap and the on-screen Confirm**. Nobody can add a key from outside the car.
+- **Each command.**
+  1. The watch finds the car by its Bluetooth name (`S` + part of a hash of the VIN + `C`).
+  2. It does a handshake: an ECDH key agreement, and the watch checks the car's signed reply.
+  3. It sends one AES-GCM encrypted, signed lock or unlock with a counter and a 15-second expiry, so a recorded message can't be replayed later.
+  4. It checks the car's encrypted reply.
+- **Same protocol as Tesla's own tools.** It is a byte-for-byte copy of [Tesla's vehicle-command](https://github.com/teslamotors/vehicle-command) protocol. The watch tests (`watch/test/BleTest.mc`) check every message against bytes from Tesla's own Go library (`server/cmd/blevectors`) and the examples in Tesla's protocol spec.
+- **Code.** `watch/source/ble/`:
+  - `TeslaBle` (Bluetooth link)
+  - `Framer` (message chunks)
+  - `TeslaProto` and `Pb` (messages)
+  - `Gcm` and `TeslaKey` (crypto)
+  - `BleKey` (one lock, unlock or setup)
+  - `BleUi` (screens)
+
+## Why PIN to Drive
+
+Tesla has no "unlock-only" key role. The watch's key is a normal **driver** key, the same as a phone key. The watch app itself can only lock and unlock. But anyone who copied the private key out of the watch could, with special software, use it like a phone key, which includes driving. **PIN to Drive** closes that: the car won't drive without your 4-digit PIN, whatever key is used.
+
+## Security notes
+
+| Risk | Defense |
+|---|---|
+| Someone nearby replays or changes a recorded Bluetooth message | Every command is encrypted and signed with a fresh session key and counter, and expires in 15 s. The car rejects replays. |
+| A fake "car" answers the watch | The watch checks the car's signature on the handshake. A fake car can't produce it, so the watch never sends a command to it (`Car reply failed check`). |
+| Someone adds their own key to the car through this app | Adding any key needs the physical key card tap **inside** the car and Confirm on the screen. |
+| The watch is lost or stolen | The finder must be within Bluetooth range of the car and pass the hold (and wrist) check. **Delete the key in the car** (*Controls → Locks*) as soon as you notice. PIN to Drive stops driving away. |
+| The private key is copied off the watch (e.g. from the app's storage) | Garmin offers apps no secure key storage. Mitigations: PIN to Drive; remove the key in the car if the watch is lost or serviced. |
+| Bluetooth unlocks don't send the "car was unlocked" email | The server is not involved. The car's own log and the Tesla app still show the unlock. |
+| The server leaks the VIN | Only signed requests from a paired watch receive it (tested). The VIN alone can't unlock anything. |

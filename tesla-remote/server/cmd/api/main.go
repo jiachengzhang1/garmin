@@ -57,7 +57,7 @@ func main() {
 	}
 	srv := &api.Server{Store: d.Store, Sealer: d.Sealer, Car: car, Features: d.Config.Features,
 		Dispatcher: app.LambdaDispatcher{Client: awslambda.NewFromConfig(d.AWS), Function: d.Config.WorkerFunc},
-		Notifier:   d.Notifier, Log: d.Log, PublicKeyPEM: d.Config.PublicKeyPEM}
+		Notifier:   d.Notifier, Log: d.Log, PublicKeyPEM: d.Config.PublicKeyPEM, VIN: d.Config.VIN}
 	lambda.Start(lambdahttp.Handler(srv))
 }
 
@@ -89,7 +89,8 @@ func runLocal(addr, feat, fixedCode, fail string) {
 	}
 	n := notify.Log{Logger: log}
 	w := &worker.Worker{Store: st, Car: car, Features: fs, Notifier: n, Log: log}
-	srv := &api.Server{Store: st, Sealer: sl, Car: car, Features: fs, Dispatcher: goDispatch{w}, Notifier: n, Log: log}
+	srv := &api.Server{Store: st, Sealer: sl, Car: car, Features: fs, Dispatcher: goDispatch{w}, Notifier: n, Log: log,
+		VIN: "5YJ30123456789ABC"} // made-up VIN for the pretend car
 
 	code, hash, _ := auth.NewPairCode()
 	if fixedCode != "" {

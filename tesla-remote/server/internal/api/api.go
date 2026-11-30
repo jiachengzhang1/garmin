@@ -1,7 +1,7 @@
 // Package api is the HTTPS front door the watch talks to.
 //
 //	POST /v1/pair         {"code":"123456","name":"fr970"}   (no signature; the code is the proof)
-//	GET  /v1/status       signed → features + last known status (never wakes the car)
+//	GET  /v1/status       signed → features + last known status (never wakes the car) + VIN
 //	POST /v1/commands     signed, body {"p":"cmd=lock"} → 202 {"job":"…"}
 //	GET  /v1/jobs/{id}    signed → {"s":state,"e":code,"st":status}
 package api
@@ -52,6 +52,10 @@ type Server struct {
 	// PublicKeyPEM is the car key's PUBLIC half, served at PublicKeyPath for
 	// Tesla. Empty = route returns 404. Validated at startup.
 	PublicKeyPEM []byte
+
+	// VIN is sent to paired watches in /v1/status so they can find the car
+	// over Bluetooth (phone-free lock/unlock). Only signed requests see it.
+	VIN string
 
 	CommandsPerHour       int // per watch, default 30
 	GlobalCommandsPerHour int // all watches together, default 40 (caps Tesla wake-up costs)
@@ -328,7 +332,7 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request, dev *store.Devic
 		}
 	}
 	if fresh {
-		writeJSON(w, http.StatusOK, map[string]any{"f": s.Features.List(), "st": best})
+		writeJSON(w, http.StatusOK, s.statusReply(best))
 		return
 	}
 	_ = s.Store.PutBlob(ctx, store.BlobStatusChecked, []byte(s.now().UTC().Format(time.RFC3339)))
@@ -343,7 +347,15 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request, dev *store.Devic
 	} else {
 		s.Log.Info("cached data unavailable", "err", err)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"f": s.Features.List(), "st": best})
+	writeJSON(w, http.StatusOK, s.statusReply(best))
+}
+
+func (s *Server) statusReply(st *tesla.Status) map[string]any {
+	out := map[string]any{"f": s.Features.List(), "st": st}
+	if s.VIN != "" {
+		out["vin"] = s.VIN
+	}
+	return out
 }
 
 func (s *Server) command(w http.ResponseWriter, r *http.Request, dev *store.Device, payload string) {

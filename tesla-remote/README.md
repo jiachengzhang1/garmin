@@ -28,13 +28,14 @@ Every action works with the **buttons alone** (gloves, running) and with **touch
 | **Home**, car locked | **Hold START** (~1 s; an orange ring fills) | Press and hold the screen | Unlock. A quick press only shows a hint. |
 | **Home**, car unlocked | Press **START** | Tap the screen | Lock |
 | **Home** | **UP** | Swipe down | Refresh the status (never wakes the car) |
-| **Home** | **DOWN**, or hold **UP** | Swipe up | Action list (Climate, Charging, Sentry, Refresh from car, Settings) |
+| **Home** | **DOWN**, or hold **UP** | Swipe up | Action list (Climate, Charging, Sentry, Refresh from car, Bluetooth key, Settings) |
 | **Lists** | **UP / DOWN** move, **START** choose | Swipe, tap | Switches flip back by themselves if the car didn't do it |
 | **Temperature / charge limit** | **UP / DOWN** change, **START** set | Tap top (+), bottom (-), middle (set) | |
 | **Open charge port** | **Hold START** | Press and hold | Like unlock: a quick press isn't enough |
 | **Sending / Waking car** | **BACK** closes | Swipe right | The command still finishes; home refreshes when you return |
 | Anywhere | **BACK** | Swipe right | Go back / leave the app |
-| Phone out of reach | (greyed out: "Phone offline") | | Nothing is sent; the screen recovers by itself when the phone is back |
+| Phone out of reach, **Bluetooth key set up** | Same as above (button shows `· BT`); **DOWN** = Lock / Unlock menu | Same | Lock/unlock straight to the car over Bluetooth, no phone needed. See [docs/BLE.md](docs/BLE.md) |
+| Phone out of reach, no Bluetooth key | (greyed out: "Phone offline") | | Nothing is sent; the screen recovers by itself when the phone is back |
 
 Built-in safety:
 - Pressing twice sends one command.
@@ -48,7 +49,7 @@ Built-in safety:
 | `watch/` | The Garmin app (Monkey C) |
 | `server/` | The Go code: API, background worker, `admin` laptop tool, attack tests |
 | `infra/` | Terraform for AWS: encrypted storage, Lambdas, HTTPS, alerts, dashboard |
-| `docs/` | [Setup guide](docs/SETUP.md) · [How it works](docs/ARCHITECTURE.md) · [Costs](docs/COSTS.md) (~$2.35/mo) · [Logs](docs/LOGS.md) |
+| `docs/` | [Setup guide](docs/SETUP.md) · [How it works](docs/ARCHITECTURE.md) · [Phone-free Bluetooth key](docs/BLE.md) · [Costs](docs/COSTS.md) (~$2.35/mo) · [Logs](docs/LOGS.md) |
 | `SECURITY.md` | Threats, defenses, review results, "If I think it's hacked" checklist |
 
 ## Quick start

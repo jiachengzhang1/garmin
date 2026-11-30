@@ -357,3 +357,20 @@ func TestPublicKeyRoute(t *testing.T) {
 		t.Fatalf("POST to key path should 404, got %d", rec.Code)
 	}
 }
+
+// The VIN (needed for Bluetooth lock/unlock) goes only to a signed, paired
+// watch; an unsigned request gets nothing but the refusal.
+func TestStatusSendsVINOnlyToPairedWatch(t *testing.T) {
+	e := newEnv(t, "lock")
+	e.srv.VIN = "5YJ30123456789ABC"
+	e.pair()
+	s, out := e.do(e.signedReq("GET", "/v1/status", "", nonce()))
+	if s != http.StatusOK || out["vin"] != "5YJ30123456789ABC" {
+		t.Fatalf("status: %d %v", s, out)
+	}
+	rec := httptest.NewRecorder()
+	e.srv.ServeHTTP(rec, httptest.NewRequest("GET", "/v1/status", nil))
+	if rec.Code != http.StatusUnauthorized || strings.Contains(rec.Body.String(), "5YJ") {
+		t.Fatalf("unsigned: %d %s", rec.Code, rec.Body.String())
+	}
+}

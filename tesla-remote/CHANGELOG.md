@@ -2,6 +2,18 @@
 
 Version numbers follow MAJOR.MINOR.PATCH.
 
+## 0.5.0 — 2026-11-30 (not yet deployed)
+- **Phone-free lock/unlock over Bluetooth** ([docs/BLE.md](docs/BLE.md)). The watch becomes its own
+  Tesla key (added once in the car with the key card) and talks to the car directly when the phone
+  isn't connected. Everything else still goes through the phone.
+- Tesla's vehicle-command protocol on the watch: P-256 key, ECDH session, AES-GCM (built on AES),
+  signed and counted commands with a 15 s expiry, verified car replies. 12 new watch tests check it
+  byte for byte against Tesla's Go library (`server/cmd/blevectors`) and Tesla's spec examples.
+- New *Bluetooth key* menu: set up, check, lock, unlock (hold to confirm), remove.
+- Server: `/v1/status` now includes the VIN (signed, paired watches only; tested) so the watch can
+  find the car over Bluetooth.
+- Not yet tried on the real car.
+
 ## 0.4.2 — 2026-11-30 (not yet deployed)
 - Second simulator review (failures, charge port, pickers, phone away, off-wrist, re-pair).
 - Fixed: re-pairing with a new code was impossible once paired; must-act errors (re-pair,

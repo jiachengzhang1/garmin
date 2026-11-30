@@ -1,4 +1,3 @@
-import Toybox.Activity;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.System;
@@ -9,7 +8,8 @@ import Toybox.WatchUi;
 // how old the data is, and ONE big action that matches the car's state.
 //   START (or tap)  = Lock, or hold to Unlock
 //   UP              = refresh (cached, never wakes the car)
-//   DOWN / MENU     = more actions
+//   DOWN / MENU     = more actions (Bluetooth key menu when the phone is away)
+// Phone away + Bluetooth key set up: Lock/Unlock go straight to the car.
 class HomeView extends WatchUi.View {
 
     var loading as Boolean = false;
@@ -92,6 +92,9 @@ class HomeView extends WatchUi.View {
             if (data["f"] instanceof Array) {
                 Settings.saveServerFeatures(data["f"] as Array);
             }
+            if (data["vin"] instanceof String) {
+                BleKeyStore.saveVin(data["vin"] as String); // for Bluetooth lock/unlock
+            }
         } else if (code != Communications.BLE_CONNECTION_UNAVAILABLE) { // the button shows that one
             showMessageFor(Errors.http(code, data), Errors.needsAction(code));
         }
@@ -139,32 +142,40 @@ class HomeView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
-    // Safety checks before unlocking. Returns an error message or null.
     function unlockBlocked() as String or Null {
-        if (!Settings.canUnlock()) {
-            return WatchUi.loadResource(Rez.Strings.ErrDisabled) as String;
-        }
-        if (Settings.wristCheck()) {
-            var info = Activity.getActivityInfo();
-            if (info == null || info.currentHeartRate == null) {
-                return WatchUi.loadResource(Rez.Strings.OffWrist) as String;
-            }
-        }
-        return null;
+        return Commands.unlockBlocked();
+    }
+
+    // Without the phone, lock/unlock still works over Bluetooth once this
+    // watch's key has been added to the car.
+    function bluetooth() as Boolean {
+        return !phoneOk() && BleKeyStore.ready();
+    }
+
+    // Can the big button do anything right now?
+    function canAct() as Boolean {
+        return phoneOk() || BleKeyStore.ready();
     }
 
     function doPrimary() as Void {
-        if (!phoneOk()) {
+        if (!canAct()) {
             Commands.vibe(false); // the button already says "Phone offline"
             return;
         }
+        var ble = bluetooth();
         if (wantsUnlock()) {
             var blocked = unlockBlocked();
             if (blocked != null) {
                 showMessage(blocked as String);
                 return;
             }
-            Commands.run("cmd=unlock", WatchUi.loadResource(Rez.Strings.PressToUnlock) as String);
+            if (ble) {
+                BleUi.run(:unlock);
+            } else {
+                Commands.run("cmd=unlock", WatchUi.loadResource(Rez.Strings.PressToUnlock) as String);
+            }
+        } else if (ble) {
+            BleUi.run(:lock);
         } else {
             Commands.run("cmd=lock", WatchUi.loadResource(Rez.Strings.PressToLock) as String);
         }
@@ -244,8 +255,9 @@ class HomeView extends WatchUi.View {
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
         // The one big action.
+        var active = canAct();
         var label;
-        if (!phone) {
+        if (!active) {
             label = WatchUi.loadResource(Rez.Strings.ErrNoPhone) as String;
         } else if (hold.isHolding()) {
             label = WatchUi.loadResource(Rez.Strings.KeepHolding) as String;
@@ -254,12 +266,15 @@ class HomeView extends WatchUi.View {
         } else {
             label = WatchUi.loadResource(Rez.Strings.PressToLock) as String;
         }
+        if (active && !phone && !hold.isHolding()) {
+            label = Lang.format(WatchUi.loadResource(Rez.Strings.BtLabel) as String, [label]); // "… · Bluetooth"
+        }
         var bw = (w * 0.66).toNumber();
         var bh = (h * 0.11).toNumber();
         var by = (h * 0.715).toNumber();
-        dc.setColor(!phone ? Graphics.COLOR_DK_GRAY : (wantsUnlock() ? Graphics.COLOR_ORANGE : Graphics.COLOR_GREEN), Graphics.COLOR_TRANSPARENT);
+        dc.setColor(!active ? Graphics.COLOR_DK_GRAY : (wantsUnlock() ? Graphics.COLOR_ORANGE : Graphics.COLOR_GREEN), Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(cx - bw / 2, by, bw, bh, bh / 2);
-        dc.setColor(!phone ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(!active ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, by + bh / 2, Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
         // Bottom line: error, loading, or data age.
@@ -307,7 +322,7 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
         if (_view.hold.isHolding()) {
             return true; // key auto-repeat while held: keep the hold going
         }
-        if (!_view.phoneOk()) {
+        if (!_view.canAct()) {
             return true; // greyed out; released → doPrimary buzzes
         }
         if (needsHold()) {
@@ -331,7 +346,7 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
             if (!_view.hold.end()) {
                 _view.showMessage(WatchUi.loadResource(Rez.Strings.HoldLonger) as String);
             }
-        } else if (_view.hold.progress == 0.0 && (!needsHold() || !_view.phoneOk())) {
+        } else if (_view.hold.progress == 0.0 && (!needsHold() || !_view.canAct())) {
             _view.doPrimary(); // Lock (or Unlock when hold is off); buzzes if no phone
         }
         _view.hold.progress = 0.0;
@@ -371,8 +386,13 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
         return onMenu();
     }
 
+    // Without the phone, only the Bluetooth key menu makes sense.
     function onMenu() as Boolean {
-        Menus.openActions();
+        if (_view.phoneOk()) {
+            Menus.openActions();
+        } else {
+            BleUi.openMenu();
+        }
         return true;
     }
 }

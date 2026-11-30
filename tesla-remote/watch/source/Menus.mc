@@ -26,6 +26,7 @@ module Menus {
             m.addItem(new WatchUi.ToggleMenuItem(str(Rez.Strings.SentryMode), null, :sentry, Cache.bool(st, "sen") == true, null));
         }
         m.addItem(new WatchUi.MenuItem(str(Rez.Strings.RefreshLive), str(Rez.Strings.RefreshSub), :refresh, null));
+        m.addItem(new WatchUi.MenuItem(str(Rez.Strings.BtKey), str(BleKeyStore.ready() ? Rez.Strings.BtReady : Rez.Strings.BtNotSetUp), :ble, null));
         m.addItem(new WatchUi.MenuItem(str(Rez.Strings.WatchSettings), null, :settings, null));
         WatchUi.pushView(m, new ActionsDelegate(), WatchUi.SLIDE_UP);
     }
@@ -139,6 +140,8 @@ class ActionsDelegate extends WatchUi.Menu2InputDelegate {
             runToggle(item, "cmd=sentry_on", "cmd=sentry_off", Menus.str(Rez.Strings.SentryMode));
         } else if (id == :refresh) {
             Commands.run("cmd=refresh", Menus.str(Rez.Strings.RefreshLive));
+        } else if (id == :ble) {
+            BleUi.openMenu();
         } else if (id == :settings) {
             Menus.openSettings();
         }
@@ -207,8 +210,8 @@ class ChargeDelegate extends WatchUi.Menu2InputDelegate {
                 // Opening the port is a "hold to confirm" action. Undo the
                 // toggle's own flip until the command actually runs.
                 toggle.setEnabled(false);
-                var v = new HoldConfirmView(Menus.str(Rez.Strings.HoldToOpenPort), "cmd=charge_port_open", title,
-                    new ToggleSync(toggle, true).method(:done));
+                var v = new HoldConfirmView(Menus.str(Rez.Strings.HoldToOpenPort),
+                    new CloudAction("cmd=charge_port_open", title, new ToggleSync(toggle, true).method(:done)).method(:go));
                 WatchUi.pushView(v, new HoldConfirmDelegate(v), WatchUi.SLIDE_LEFT);
             } else {
                 Commands.runThen("cmd=charge_port_close", title, new ToggleSync(toggle, false).method(:done));

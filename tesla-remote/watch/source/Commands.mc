@@ -1,3 +1,4 @@
+import Toybox.Activity;
 import Toybox.Attention;
 import Toybox.Graphics;
 import Toybox.Lang;
@@ -22,7 +23,7 @@ module Commands {
     function runThen(payload as String, title as String, onDone as DoneCallback or Null) as Void {
         var view = new ProgressView(title);
         var runner = new CommandRunner(payload, view, onDone);
-        WatchUi.pushView(view, new ProgressDelegate(runner), WatchUi.SLIDE_UP);
+        WatchUi.pushView(view, new ProgressDelegate(runner.method(:cancel)), WatchUi.SLIDE_UP);
         runner.start();
     }
 
@@ -32,6 +33,21 @@ module Commands {
         var s = gStatusStale;
         gStatusStale = false;
         return s;
+    }
+
+    // Safety checks before any unlock (phone or Bluetooth). Returns an error
+    // message, or null if unlocking is allowed.
+    function unlockBlocked() as String or Null {
+        if (!Settings.canUnlock()) {
+            return WatchUi.loadResource(Rez.Strings.ErrDisabled) as String;
+        }
+        if (Settings.wristCheck()) {
+            var info = Activity.getActivityInfo();
+            if (info == null || info.currentHeartRate == null) {
+                return WatchUi.loadResource(Rez.Strings.OffWrist) as String;
+            }
+        }
+        return null;
     }
 
     function vibe(ok as Boolean) as Void {
@@ -171,11 +187,13 @@ class CommandRunner {
 
 class ProgressView extends WatchUi.View {
 
+    // Working steps come before STEP_DONE (the spinner runs while step < DONE).
     static const STEP_SENDING = 0;
     static const STEP_WAKING = 1;
     static const STEP_TALKING = 2;
-    static const STEP_DONE = 3;
-    static const STEP_FAILED = 4;
+    static const STEP_FINDING = 3;   // Bluetooth: looking for the car
+    static const STEP_DONE = 4;
+    static const STEP_FAILED = 5;
 
     private var _title as String;
     private var _step as Number = STEP_SENDING;
@@ -256,15 +274,19 @@ class ProgressView extends WatchUi.View {
         dc.setPenWidth(1);
 
         var text = Rez.Strings.Sending;
+        var subId = Rez.Strings.BackStillRuns;
         if (_step == STEP_WAKING) {
             text = Rez.Strings.Waking;
+            subId = Rez.Strings.WakingSub;
         } else if (_step == STEP_TALKING) {
             text = Rez.Strings.Talking;
+        } else if (_step == STEP_FINDING) {
+            text = Rez.Strings.BtFinding;
+            subId = Rez.Strings.BtFindingSub;
         }
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, h * 0.72, Graphics.FONT_SMALL, WatchUi.loadResource(text) as String, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        var sub = _note != null ? _note as String
-            : WatchUi.loadResource(_step == STEP_WAKING ? Rez.Strings.WakingSub : Rez.Strings.BackStillRuns) as String;
+        var sub = _note != null ? _note as String : WatchUi.loadResource(subId) as String;
         dc.setColor(_note != null ? Graphics.COLOR_ORANGE : Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         var fitted = Graphics.fitTextToArea(sub, Graphics.FONT_XTINY, (w * 0.7).toNumber(), (h * 0.1).toNumber(), true);
         dc.drawText(cx, h * 0.82, Graphics.FONT_XTINY, fitted, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
@@ -273,15 +295,16 @@ class ProgressView extends WatchUi.View {
 
 class ProgressDelegate extends WatchUi.BehaviorDelegate {
 
-    private var _runner as CommandRunner;
+    private var _cancel as Method() as Void;
 
-    function initialize(runner as CommandRunner) {
+    // cancel: the runner's "stop watching" (phone) or "hang up" (Bluetooth).
+    function initialize(cancel as Method() as Void) {
         BehaviorDelegate.initialize();
-        _runner = runner;
+        _cancel = cancel;
     }
 
     function onBack() as Boolean {
-        _runner.cancel();
+        _cancel.invoke();
         WatchUi.popView(WatchUi.SLIDE_DOWN);
         return true;
     }

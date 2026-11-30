@@ -11,6 +11,8 @@
         <iq:permissions>
             <!-- Web requests through the phone -->
             <iq:uses-permission id="Communications"/>
+            <!-- Direct Bluetooth to the car, for phone-free lock/unlock -->
+            <iq:uses-permission id="BluetoothLowEnergy"/>
         </iq:permissions>
         <iq:languages>
             <iq:language>eng</iq:language>

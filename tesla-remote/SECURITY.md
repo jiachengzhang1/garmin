@@ -20,7 +20,7 @@ Do these in order. Each step works even if the earlier ones fail.
    cd ~/Projects/garmin/tesla-remote && make admin ARGS=revoke-all
    ```
 
-2. **Remove the key from the car.** In the car: *Controls → Locks* → find `car.<your domain>` → delete. The server is then useless even if fully taken over.
+2. **Remove the keys from the car.** In the car: *Controls → Locks* → find `car.<your domain>` → delete. The server is then useless even if fully taken over. If the watch has a **Bluetooth key** ([docs/BLE.md](docs/BLE.md)), delete that phone key here too.
 3. **Revoke the Tesla login.** Visit `https://auth.tesla.com/user/revoke/consent?revoke_client_id=<your Client ID>`, or use the Tesla app: *Security & Privacy → Third-Party Apps*.
 4. **Lock down AWS** (in [AWS Settings](https://settings.aws.com/)):
    - change the sign-in password and MFA of the provider you sign in with (Google/GitHub/email)
@@ -48,6 +48,7 @@ Do these in order. Each step works even if the earlier ones fail.
 | T12 | **Surprise bill from a flood** | Edge throttling (2 req/s); decrypted device secrets cached ~10 min so floods don't each cost a KMS call, a Lambda run limit, and a budget email at $3. |
 | T14 | **A command happens long after you asked** (e.g. unlock after you walked away) | Jobs must start within 30 s and reach the car within 90 s of the request, or they're cancelled ("Too slow to reach car. Nothing was done."). Duplicate background events can't run a command twice. |
 | T15 | **Someone edits the app settings on your phone** to point at their own server | The watch only talks to `https://` servers. Hold-to-unlock and the wrist check can only be changed in Garmin Connect, not on the watch. |
+| T16 | **The watch's Bluetooth key is abused** (phone-free lock/unlock, [docs/BLE.md](docs/BLE.md)) | Adding the key needs the key card tapped **inside** the car plus Confirm on the screen. Each command is encrypted, signed, counted and expires in 15 s (Tesla's own protocol, checked against Tesla's library in `watch/test/BleTest.mc`). The watch verifies the car's signature before sending anything. Same hold and wrist checks as the phone path. Kill switch: delete the key in the car (*Controls → Locks*). |
 | T13 | **A watch clock that's wrong locks you out** | The server answers `clock` (not `auth`), and the watch says "Watch clock is off. Sync with phone." |
 
 ---
@@ -58,6 +59,7 @@ Do these in order. Each step works even if the earlier ones fail.
 |---|---|---|
 | **Flooding can block you for a while.** Anyone can flood the public API; the edge limit (2 req/s, shared) then answers you with "Too many commands" too. | Per-IP blocking needs AWS WAF on a REST API: about $5–10/month, double the whole budget. A flood can't make the car do anything. | The Tesla phone app and the key card always work. |
 | **The API function can read the Tesla login** (to show cached status), not just the worker. A full takeover of the API code could use the login. | Splitting it would need a third function. The API still can't read the car's private key, and without that key the car refuses commands. | Remove the key from the car (Locks screen). |
+| **The Bluetooth key is a full "driver" key, stored in the watch app's normal storage.** If someone copied it off the watch, special software could use it like a phone key (including driving). Bluetooth unlocks also send no email. | Tesla has no unlock-only role, and Garmin gives apps no secure key storage. Lock/unlock without a phone is the whole point. | Turn on **PIN to Drive**. Delete the key in the car if the watch is lost or serviced. |
 | **Holding the watch near its paired phone is enough to unlock** (with the wrist check on, it must also be worn). | Garmin watches have no PIN or biometric API for apps. | Hold-to-confirm, the instant unlock email, and `admin revoke`. |
 
 ---
@@ -111,5 +113,6 @@ Every high or medium problem is fixed and re-tested. Only then add `unlock` to `
 |---|---|---|
 | 2026-11-30 | b. `make check`: tests with race detector, golangci-lint incl. gosec (0 issues), govulncheck (no vulnerabilities), checkov (0 failed; skips explained), gitleaks (no leaks) | ✅ Pass |
 | 2026-11-30 | c. Independent code review (a fresh reviewer with no design notes) | ✅ No critical or high issues. Medium: (M1) a late unlock after the watch gave up → **fixed** with job age limits (T14); (M2) mistyped `revoke` reported success → **fixed**; (M3) flood lockout → **accepted** (above). Low: KMS-cost flood, Tesla-cost limits, IAM scope (per-purpose KMS, worker key limits), token refresh race (lease), duplicate job run, `admin login` abort, noisy alarms, lockout deleting a fresh code, http server URL → **all fixed**, each with a test where possible. Wrist check now on by default. |
+| — | Bluetooth key: real-car test (setup, lock, unlock, removed key refused) | ☐ to do (needs the car) |
 | — | c. Claude Code `/security-review` | ☐ to do (run after the first commit) |
 | — | d. `attacktest` against the live server | ☐ to do (needs deployment) |

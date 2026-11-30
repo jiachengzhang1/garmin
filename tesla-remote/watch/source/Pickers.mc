@@ -122,16 +122,13 @@ class HoldConfirmView extends WatchUi.View {
 
     var hold as HoldTracker;
     private var _label as String;
-    private var _payload as String;
-    private var _title as String;
-    private var _onDone as DoneCallback or Null;
+    private var _run as Method() as Void;
 
-    function initialize(label as String, payload as String, title as String, onDone as DoneCallback or Null) {
+    // run: what to do once the hold completes.
+    function initialize(label as String, run as Method() as Void) {
         View.initialize();
         _label = label;
-        _payload = payload;
-        _title = title;
-        _onDone = onDone;
+        _run = run;
         hold = new HoldTracker(method(:onDone));
     }
 
@@ -141,7 +138,7 @@ class HoldConfirmView extends WatchUi.View {
 
     function onDone() as Void {
         WatchUi.popView(WatchUi.SLIDE_RIGHT);
-        Commands.runThen(_payload, _title, _onDone);
+        _run.invoke();
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {
@@ -149,6 +146,23 @@ class HoldConfirmView extends WatchUi.View {
         dc.clear();
         Draw.ring(dc, hold.progress, Graphics.COLOR_ORANGE, 16);
         Draw.wrapped(dc, _label, Graphics.FONT_MEDIUM, dc.getHeight() / 2, (dc.getWidth() * 0.7).toNumber(), Graphics.COLOR_WHITE);
+    }
+}
+
+// A deferred phone/cloud command for the hold-to-confirm screen.
+class CloudAction {
+    private var _payload as String;
+    private var _title as String;
+    private var _onDone as DoneCallback or Null;
+
+    function initialize(payload as String, title as String, onDone as DoneCallback or Null) {
+        _payload = payload;
+        _title = title;
+        _onDone = onDone;
+    }
+
+    function go() as Void {
+        Commands.runThen(_payload, _title, _onDone);
     }
 }
 

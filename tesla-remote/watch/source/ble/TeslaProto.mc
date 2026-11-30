@@ -1,0 +1,277 @@
+import Toybox.Cryptography;
+import Toybox.Lang;
+import Toybox.System;
+
+// Tesla vehicle-command protocol, the parts needed for Bluetooth lock/unlock
+// with the car's security controller (VCSEC). Mirrors Tesla's Go library
+// (github.com/teslamotors/vehicle-command) field by field; verified in
+// test/BleTest.mc against bytes from server/cmd/blevectors.
+module TeslaProto {
+
+    const DOMAIN_VCSEC = 2;
+    const FLAG_ENCRYPT_RESPONSE = 2;        // 1 << Flags.FLAG_ENCRYPT_RESPONSE
+    const SIG_AES_GCM_PERSONALIZED = 5;
+    const SIG_HMAC = 6;
+    const SIG_AES_GCM_RESPONSE = 9;
+    const TAG_SIGNATURE_TYPE = 0;
+    const TAG_DOMAIN = 1;
+    const TAG_PERSONALIZATION = 2;
+    const TAG_EPOCH = 3;
+    const TAG_EXPIRES_AT = 4;
+    const TAG_COUNTER = 5;
+    const TAG_CHALLENGE = 6;
+    const TAG_FLAGS = 7;
+    const TAG_REQUEST_HASH = 8;
+    const TAG_FAULT = 9;
+    const RKE_UNLOCK = 0;
+    const RKE_LOCK = 1;
+    const ROLE_DRIVER = 3;
+
+    // --- metadata (the signed "who/what/when" fields) ---
+
+    class Meta {
+        var buf as ByteArray = []b;
+        function initialize() {
+        }
+        function add(tag as Number, v as ByteArray) as Meta {
+            buf.add(tag);
+            buf.add(v.size());
+            buf.addAll(v);
+            return self;
+        }
+        function addU32(tag as Number, v as Number) as Meta {
+            return add(tag, Bytes.u32be(v));
+        }
+        function finish() as ByteArray {
+            var out = buf.slice(0, null);
+            out.add(0xFF);
+            return out;
+        }
+    }
+
+    function sha256(b as ByteArray) as ByteArray {
+        var h = new Cryptography.Hash({ :algorithm => Cryptography.HASH_SHA256 });
+        h.update(b);
+        return h.digest();
+    }
+
+    function hmac(key as ByteArray, data as ByteArray) as ByteArray {
+        var m = new Cryptography.HashBasedMessageAuthenticationCode({ :algorithm => Cryptography.HASH_SHA256, :key => key });
+        m.update(data);
+        return m.digest();
+    }
+
+    // --- message pieces ---
+
+    function destinationDomain(domain as Number) as PbWriter {
+        return new PbWriter().uint32(1, domain);
+    }
+
+    function destinationAddress(addr as ByteArray) as PbWriter {
+        return new PbWriter().bytes(2, addr);
+    }
+
+    // Handshake: "here is my public key, tell me your session details".
+    function sessionRequest(pubRaw as ByteArray, routing as ByteArray, uuid as ByteArray) as ByteArray {
+        var req = new PbWriter().bytes(1, pubRaw).bytes(2, uuid);
+        return new PbWriter()
+            .message(6, destinationDomain(DOMAIN_VCSEC))
+            .message(7, destinationAddress(routing))
+            .bytes(51, uuid)
+            .message(14, req)
+            .buf;
+    }
+
+    // Add-key request, sent raw. The car then waits for a key-card tap.
+    function addKeyRequest(pubRaw as ByteArray) as ByteArray {
+        var perm = new PbWriter()
+            .message(1, new PbWriter().bytes(1, pubRaw))
+            .uint32(4, ROLE_DRIVER);
+        var whitelistOp = new PbWriter()
+            .message(6, new PbWriter())   // metadataForKey { keyFormFactor = UNKNOWN }
+            .message(5, perm);            // addKeyToWhitelistAndAddPermissions
+        var unsigned = new PbWriter().message(16, whitelistOp);
+        var signed = new PbWriter().bytes(2, unsigned.buf).uint32(3, 2); // SIGNATURE_TYPE_PRESENT_KEY
+        return new PbWriter().message(1, signed).buf;
+    }
+
+    // The name the car advertises over Bluetooth: "S" + hex(SHA1(VIN)[0:8]) + "C".
+    function localName(vin as String) as String {
+        var h = new Cryptography.Hash({ :algorithm => Cryptography.HASH_SHA1 });
+        h.update(Bytes.ascii(vin));
+        return "S" + Bytes.toHex(h.digest().slice(0, 8)) + "C";
+    }
+
+    function rkePlain(action as Number) as ByteArray {
+        return new PbWriter().uint32(2, action).buf; // UnsignedMessage.RKEAction
+    }
+}
+
+// Session with the car's security controller, from one handshake.
+class TeslaSession {
+
+    var vin as ByteArray;
+    var key as ByteArray = []b;       // K (16 bytes)
+    var epoch as ByteArray = []b;
+    var counter as Number = 0;
+    var clockTime as Number = 0;
+    var clockAtMs as Number = 0;      // System.getTimer() when clockTime was received
+    var carPublic as ByteArray = []b;
+    var lastRequestTag as ByteArray = []b;
+    var notPaired as Boolean = false; // car says this key isn't on its list
+
+    function initialize(vin as String) {
+        self.vin = Bytes.ascii(vin);
+    }
+
+    // Checks the car's handshake reply. Returns null on success, else an error code string.
+    function acceptSessionInfo(reply as ByteArray, kp as Cryptography.KeyPair, uuid as ByteArray) as String or Null {
+        var msg = Pb.parse(reply);
+        if (msg == null) {
+            return "decode";
+        }
+        var reqUuid = Pb.getBytes(msg, 50);
+        if (reqUuid != null && !Bytes.equal(reqUuid, uuid)) {
+            return "uuid";
+        }
+        var status = Pb.parse(Pb.getBytes(msg, 12) != null ? Pb.getBytes(msg, 12) as ByteArray : []b);
+        var fault = Pb.getNumber(status, 2);
+        if (fault != 0) {
+            return "fault" + fault.toString();
+        }
+        var encodedInfo = Pb.getBytes(msg, 15);
+        var sigData = Pb.parse(Pb.getBytes(msg, 13) != null ? Pb.getBytes(msg, 13) as ByteArray : []b);
+        var tagMsg = Pb.parse(Pb.getBytes(sigData, 6) != null ? Pb.getBytes(sigData, 6) as ByteArray : []b);
+        var tag = Pb.getBytes(tagMsg, 1);
+        if (encodedInfo == null || tag == null) {
+            return "missing";
+        }
+        var info = Pb.parse(encodedInfo);
+        if (Pb.getNumber(info, 5) == 1) {
+            notPaired = true; // SESSION_INFO_STATUS_KEY_NOT_ON_WHITELIST
+            return "not_paired";
+        }
+        var pub = Pb.getBytes(info, 2);
+        if (pub == null) {
+            return "missing";
+        }
+        var k = TeslaKey.sessionKey(kp, pub);
+        if (k == null) {
+            return "key";
+        }
+        // Verify the car's signature over the session info before trusting it.
+        var infoKey = TeslaProto.hmac(k, Bytes.ascii("session info"));
+        var meta = new TeslaProto.Meta()
+            .add(TeslaProto.TAG_SIGNATURE_TYPE, [TeslaProto.SIG_HMAC]b)
+            .add(TeslaProto.TAG_PERSONALIZATION, vin)
+            .add(TeslaProto.TAG_CHALLENGE, uuid)
+            .finish();
+        meta.addAll(encodedInfo);
+        if (!Bytes.equal(TeslaProto.hmac(infoKey, meta), tag)) {
+            return "bad_signature";
+        }
+        key = k;
+        carPublic = pub;
+        counter = Pb.getNumber(info, 1);
+        var e = Pb.getBytes(info, 3);
+        epoch = e != null ? e : []b;
+        clockTime = Pb.getNumber(info, 4);
+        clockAtMs = System.getTimer();
+        return null;
+    }
+
+    // Car-clock time now, in seconds.
+    function carNow() as Number {
+        return clockTime + (System.getTimer() - clockAtMs) / 1000;
+    }
+
+    // Builds an encrypted, signed command. nonce/routing/uuid are random in
+    // normal use; tests pass fixed ones.
+    function command(plain as ByteArray, pubRaw as ByteArray, routing as ByteArray, uuid as ByteArray,
+                     nonce as ByteArray, expiresAt as Number) as ByteArray {
+        counter += 1;
+        var flags = TeslaProto.FLAG_ENCRYPT_RESPONSE;
+        var meta = new TeslaProto.Meta()
+            .add(TeslaProto.TAG_SIGNATURE_TYPE, [TeslaProto.SIG_AES_GCM_PERSONALIZED]b)
+            .add(TeslaProto.TAG_DOMAIN, [TeslaProto.DOMAIN_VCSEC]b)
+            .add(TeslaProto.TAG_PERSONALIZATION, vin)
+            .add(TeslaProto.TAG_EPOCH, epoch)
+            .addU32(TeslaProto.TAG_EXPIRES_AT, expiresAt)
+            .addU32(TeslaProto.TAG_COUNTER, counter)
+            .addU32(TeslaProto.TAG_FLAGS, flags)
+            .finish();
+        var sealed = new AesGcm(key).seal(nonce, plain, TeslaProto.sha256(meta));
+        lastRequestTag = sealed[1];
+        var gcm = new PbWriter()
+            .bytes(1, epoch)
+            .bytes(2, nonce)
+            .uint32NonZero(3, counter)
+            .fixed32(4, expiresAt)
+            .bytes(5, sealed[1]);
+        var sig = new PbWriter()
+            .message(1, new PbWriter().bytes(1, pubRaw))
+            .message(5, gcm);
+        return new PbWriter()
+            .message(6, TeslaProto.destinationDomain(TeslaProto.DOMAIN_VCSEC))
+            .message(7, TeslaProto.destinationAddress(routing))
+            .bytes(51, uuid)
+            .uint32NonZero(52, flags)
+            .bytes(10, sealed[0])
+            .message(13, sig)
+            .buf;
+    }
+
+    // Reads the car's reply to a command. Returns null if it worked, else an
+    // error code ("fault5", "rejected", "bad_signature", ...).
+    function checkReply(reply as ByteArray) as String or Null {
+        var msg = Pb.parse(reply);
+        if (msg == null) {
+            return "decode";
+        }
+        var status = Pb.parse(Pb.getBytes(msg, 12) != null ? Pb.getBytes(msg, 12) as ByteArray : []b);
+        var fault = Pb.getNumber(status, 2);
+        if (fault != 0) {
+            return "fault" + fault.toString();
+        }
+        var payload = Pb.getBytes(msg, 10);
+        if (payload == null) {
+            return Pb.getNumber(status, 1) == 0 ? null : "rejected";
+        }
+        var plain = payload;
+        var sigData = Pb.parse(Pb.getBytes(msg, 13) != null ? Pb.getBytes(msg, 13) as ByteArray : []b);
+        var respSig = Pb.getBytes(sigData, 9);
+        if (respSig != null) {
+            // Encrypted reply: check it's really from the car and matches our request.
+            var r = Pb.parse(respSig);
+            var nonce = Pb.getBytes(r, 1);
+            var tag = Pb.getBytes(r, 3);
+            if (nonce == null || tag == null) {
+                return "missing";
+            }
+            var reqHash = [TeslaProto.SIG_AES_GCM_PERSONALIZED]b;
+            reqHash.addAll(lastRequestTag);
+            var meta = new TeslaProto.Meta()
+                .add(TeslaProto.TAG_SIGNATURE_TYPE, [TeslaProto.SIG_AES_GCM_RESPONSE]b)
+                .add(TeslaProto.TAG_DOMAIN, [TeslaProto.DOMAIN_VCSEC]b)
+                .add(TeslaProto.TAG_PERSONALIZATION, vin)
+                .addU32(TeslaProto.TAG_COUNTER, Pb.getNumber(r, 2))
+                .addU32(TeslaProto.TAG_FLAGS, Pb.getNumber(msg, 52))
+                .add(TeslaProto.TAG_REQUEST_HASH, reqHash)
+                .addU32(TeslaProto.TAG_FAULT, fault)
+                .finish();
+            var opened = new AesGcm(key).open(nonce, payload, TeslaProto.sha256(meta), tag);
+            if (opened == null) {
+                return "bad_signature";
+            }
+            plain = opened;
+        }
+        // FromVCSECMessage.commandStatus(4).operationStatus(1): 0 OK, 1 WAIT, 2 ERROR
+        var from = Pb.parse(plain);
+        var cmdStatus = Pb.getBytes(from, 4);
+        if (cmdStatus != null) {
+            var op = Pb.getNumber(Pb.parse(cmdStatus), 1);
+            return op == 2 ? "rejected" : null;
+        }
+        return null;
+    }
+}

@@ -96,6 +96,36 @@
     <string id="ErrUnknown">Error</string>
     <string id="ErrExpired">Too late, not sent</string>
 
+    <!-- Bluetooth key (phone-free lock/unlock) -->
+    <string id="BtKey">Bluetooth key</string>
+    <string id="BtLabel">$1$ · BT</string>
+    <string id="BtReady">Ready</string>
+    <string id="BtNotSetUp">Phone-free lock</string>
+    <string id="BtSetUp">Set up</string>
+    <string id="BtSetUpSub">In the car, with key card</string>
+    <string id="BtCheck">Check key</string>
+    <string id="BtRemove">Remove from watch</string>
+    <string id="BtRemoveSub">Also do it in the car</string>
+    <string id="BtRemoveAsk">Remove the Bluetooth key from this watch?</string>
+    <string id="BtRemoved">Key removed</string>
+    <string id="BtRemovedBody">Also remove it in the car: Controls › Locks.</string>
+    <string id="HoldToConfirm">Hold to confirm</string>
+    <string id="BtFinding">Finding car…</string>
+    <string id="BtFindingSub">Stay close to the car</string>
+    <string id="BtIntro">Sit in the car with your key card handy.</string>
+    <string id="BtCheckIntro">Checks the car still knows this watch.</string>
+    <string id="BtStartHint">START to begin</string>
+    <string id="BtTapCard">Tap key card on the console, then Confirm on the car screen.</string>
+    <string id="BtTapHint">Then press START</string>
+    <string id="BtAllSet">Lock/unlock now works without phone.</string>
+    <string id="BtPinTip">Tip: turn on PIN to Drive</string>
+    <string id="BtNotAddedYet">Not added yet. START to try again.</string>
+    <string id="BtErrNotFound">Car not found. Get closer.</string>
+    <string id="BtErrNotPaired">Car doesn't know this watch. Set up again.</string>
+    <string id="BtErrNoVin">Open the app once with your phone nearby.</string>
+    <string id="BtErrCheck">Car reply failed check</string>
+    <string id="BtErrLink">Bluetooth problem</string>
+
     <!-- Glance -->
     <string id="GlanceNoData" scope="glance">Open to set up</string>
 

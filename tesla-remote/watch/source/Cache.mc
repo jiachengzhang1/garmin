@@ -12,6 +12,17 @@ module Cache {
         Storage.setValue("savedAt", Time.now().value());
     }
 
+    // After a Bluetooth lock/unlock the car confirmed: update just the lock state.
+    function setLocked(locked as Boolean) as Void {
+        var st = load();
+        if (st == null) {
+            st = {};
+        }
+        st["lk"] = locked;
+        st["at"] = Time.now().value();
+        save(st);
+    }
+
     function load() as Dictionary or Null {
         var st = Storage.getValue("status");
         return (st instanceof Dictionary) ? st : null;

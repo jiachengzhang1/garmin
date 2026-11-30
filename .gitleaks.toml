@@ -1,0 +1,8 @@
+# Secret-scan settings. Starts from gitleaks' built-in rules.
+[extend]
+useDefault = true
+
+# Build output (git-ignored, regenerated on every build). Sources are still scanned.
+[allowlist]
+description = "build output"
+paths = ['''(^|/)watch/bin/''']
