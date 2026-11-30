@@ -63,12 +63,12 @@ module Menus {
         WatchUi.pushView(m, new ChargeDelegate(), WatchUi.SLIDE_LEFT);
     }
 
-    function openSeat(seat as String) as Void {
+    function openSeat(seat as String, parent as WatchUi.MenuItem) as Void {
         var m = new WatchUi.Menu2({ :title => str(seat.equals("d") ? Rez.Strings.DriverSeat : Rez.Strings.PassengerSeat) });
         for (var l = 0; l <= 3; l++) {
             m.addItem(new WatchUi.MenuItem(Fmt.seatLevel(l), null, l, null));
         }
-        WatchUi.pushView(m, new SeatDelegate(seat), WatchUi.SLIDE_LEFT);
+        WatchUi.pushView(m, new SeatDelegate(seat, parent), WatchUi.SLIDE_LEFT);
     }
 
     // On-watch copies of the "show" switches (same values as in Garmin Connect).
@@ -97,6 +97,24 @@ class ToggleSync {
     function done(ok as Boolean) as Void {
         _item.setEnabled(ok ? _target : !_target);
         WatchUi.requestUpdate();
+    }
+}
+
+// After a successful change, show the new value in the menu (e.g. "90%").
+class SubLabelSync {
+    private var _item as WatchUi.MenuItem;
+    private var _text as String;
+
+    function initialize(item as WatchUi.MenuItem, text as String) {
+        _item = item;
+        _text = text;
+    }
+
+    function done(ok as Boolean) as Void {
+        if (ok) {
+            _item.setSubLabel(_text);
+            WatchUi.requestUpdate();
+        }
     }
 }
 
@@ -145,12 +163,12 @@ class ClimateDelegate extends WatchUi.Menu2InputDelegate {
         } else if (id == :climate) {
             runToggle(item, "cmd=climate_on", "cmd=climate_off", title);
         } else if (id == :temp) {
-            var picker = new ValuePickerView(title, Settings.tempC(), 15.0, 28.0, 0.5, :temp);
+            var picker = new ValuePickerView(title, Settings.tempC(), 15.0, 28.0, 0.5, :temp, item);
             WatchUi.pushView(picker, new ValuePickerDelegate(picker), WatchUi.SLIDE_LEFT);
         } else if (id == :seatD) {
-            Menus.openSeat("d");
+            Menus.openSeat("d", item);
         } else if (id == :seatP) {
-            Menus.openSeat("p");
+            Menus.openSeat("p", item);
         } else if (id == :wheel) {
             runToggle(item, "cmd=wheel_heat&on=1", "cmd=wheel_heat&on=0", title);
         }
@@ -159,16 +177,19 @@ class ClimateDelegate extends WatchUi.Menu2InputDelegate {
 
 class SeatDelegate extends WatchUi.Menu2InputDelegate {
     private var _seat as String;
+    private var _parent as WatchUi.MenuItem;
 
-    function initialize(seat as String) {
+    function initialize(seat as String, parent as WatchUi.MenuItem) {
         Menu2InputDelegate.initialize();
         _seat = seat;
+        _parent = parent;
     }
 
     function onSelect(item as WatchUi.MenuItem) as Void {
         var level = item.getId() as Number;
         WatchUi.popView(WatchUi.SLIDE_RIGHT);
-        Commands.run("cmd=seat_heat&seat=" + _seat + "&level=" + level.toString(), item.getLabel());
+        Commands.runThen("cmd=seat_heat&seat=" + _seat + "&level=" + level.toString(), item.getLabel(),
+            new SubLabelSync(_parent, Fmt.seatLevel(level)).method(:done));
     }
 }
 
@@ -196,7 +217,7 @@ class ChargeDelegate extends WatchUi.Menu2InputDelegate {
             runToggle(item, "cmd=charge_start", "cmd=charge_stop", title);
         } else if (id == :limit) {
             var lim = Cache.num(Cache.load(), "lim");
-            var picker = new ValuePickerView(title, lim != null ? lim.toFloat() : 80.0, 50.0, 100.0, 5.0, :limit);
+            var picker = new ValuePickerView(title, lim != null ? lim.toFloat() : 80.0, 50.0, 100.0, 5.0, :limit, item);
             WatchUi.pushView(picker, new ValuePickerDelegate(picker), WatchUi.SLIDE_LEFT);
         }
     }

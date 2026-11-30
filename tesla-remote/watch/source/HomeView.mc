@@ -15,6 +15,7 @@ class HomeView extends WatchUi.View {
     var loading as Boolean = false;
     var message as String or Null = null;
     private var _msgTimer as Timer.Timer or Null = null;
+    private var _phoneTimer as Timer.Timer or Null = null;
     var hold as HoldTracker;
     private var _fetched as Boolean = false;
 
@@ -23,14 +24,22 @@ class HomeView extends WatchUi.View {
         hold = new HoldTracker(method(:onHoldDone));
     }
 
-    // Short hints/errors under the button disappear after 5 s.
+    // Short hints disappear after 5 s.
     function showMessage(m as String) as Void {
+        showMessageFor(m, false);
+    }
+
+    // sticky = stays until fixed (e.g. "needs re-pairing"): it needs you to act.
+    function showMessageFor(m as String, sticky as Boolean) as Void {
         message = m;
         if (_msgTimer != null) {
             (_msgTimer as Timer.Timer).stop();
+            _msgTimer = null;
         }
-        _msgTimer = new Timer.Timer();
-        (_msgTimer as Timer.Timer).start(method(:clearMessage), 5000, false);
+        if (!sticky) {
+            _msgTimer = new Timer.Timer();
+            (_msgTimer as Timer.Timer).start(method(:clearMessage), 5000, false);
+        }
         WatchUi.requestUpdate();
     }
 
@@ -53,6 +62,10 @@ class HomeView extends WatchUi.View {
 
     function onHide() as Void {
         hold.stop();
+        if (_phoneTimer != null) {
+            (_phoneTimer as Timer.Timer).stop();
+            _phoneTimer = null;
+        }
         if (_msgTimer != null) {
             (_msgTimer as Timer.Timer).stop();
             _msgTimer = null;
@@ -79,8 +92,8 @@ class HomeView extends WatchUi.View {
             if (data["f"] instanceof Array) {
                 Settings.saveServerFeatures(data["f"] as Array);
             }
-        } else {
-            showMessage(Errors.http(code, data));
+        } else if (code != Communications.BLE_CONNECTION_UNAVAILABLE) { // the button shows that one
+            showMessageFor(Errors.http(code, data), Errors.needsAction(code));
         }
         WatchUi.requestUpdate();
     }
@@ -98,6 +111,34 @@ class HomeView extends WatchUi.View {
         return Settings.holdToUnlock();
     }
 
+    function phoneOk() as Boolean {
+        return System.getDeviceSettings().phoneConnected;
+    }
+
+    // While the phone is away, check every 3 s so the screen comes back by
+    // itself (and refreshes) when it reconnects. Only runs while the app is open.
+    function watchPhone() as Void {
+        if (phoneOk()) {
+            if (_phoneTimer != null) {
+                (_phoneTimer as Timer.Timer).stop();
+                _phoneTimer = null;
+                refresh();
+            }
+            return;
+        }
+        if (_phoneTimer == null) {
+            _phoneTimer = new Timer.Timer();
+            (_phoneTimer as Timer.Timer).start(method(:onPhoneTick), 3000, true);
+        }
+    }
+
+    function onPhoneTick() as Void {
+        if (phoneOk()) {
+            watchPhone();
+        }
+        WatchUi.requestUpdate();
+    }
+
     // Safety checks before unlocking. Returns an error message or null.
     function unlockBlocked() as String or Null {
         if (!Settings.canUnlock()) {
@@ -113,6 +154,10 @@ class HomeView extends WatchUi.View {
     }
 
     function doPrimary() as Void {
+        if (!phoneOk()) {
+            Commands.vibe(false); // the button already says "Phone offline"
+            return;
+        }
         if (wantsUnlock()) {
             var blocked = unlockBlocked();
             if (blocked != null) {
@@ -151,11 +196,10 @@ class HomeView extends WatchUi.View {
             Draw.ring(dc, bat != null ? bat.toFloat() / 100.0 : 0.0, bat != null ? Draw.batteryColor(bat) : Graphics.COLOR_DK_GRAY, 14);
         }
 
-        // Phone banner: the app can't do anything without the phone.
-        if (!System.getDeviceSettings().phoneConnected) {
-            dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, h * 0.13, Graphics.FONT_XTINY, WatchUi.loadResource(Rez.Strings.ErrNoPhone) as String, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        }
+        // Without the phone nothing can reach the car: the button says so
+        // (greyed out) and the screen recovers by itself when it's back.
+        var phone = phoneOk();
+        watchPhone();
 
         // Lock state: icon + word.
         if (locked != null) {
@@ -201,7 +245,9 @@ class HomeView extends WatchUi.View {
 
         // The one big action.
         var label;
-        if (hold.isHolding()) {
+        if (!phone) {
+            label = WatchUi.loadResource(Rez.Strings.ErrNoPhone) as String;
+        } else if (hold.isHolding()) {
             label = WatchUi.loadResource(Rez.Strings.KeepHolding) as String;
         } else if (wantsUnlock()) {
             label = WatchUi.loadResource(unlockNeedsHold() ? Rez.Strings.HoldToUnlock : Rez.Strings.PressToUnlock) as String;
@@ -211,9 +257,9 @@ class HomeView extends WatchUi.View {
         var bw = (w * 0.66).toNumber();
         var bh = (h * 0.11).toNumber();
         var by = (h * 0.715).toNumber();
-        dc.setColor(wantsUnlock() ? Graphics.COLOR_ORANGE : Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(!phone ? Graphics.COLOR_DK_GRAY : (wantsUnlock() ? Graphics.COLOR_ORANGE : Graphics.COLOR_GREEN), Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(cx - bw / 2, by, bw, bh, bh / 2);
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(!phone ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, by + bh / 2, Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
         // Bottom line: error, loading, or data age.
@@ -227,7 +273,7 @@ class HomeView extends WatchUi.View {
         } else {
             bottom = Fmt.age(Cache.ageSeconds());
         }
-        var fitted = Graphics.fitTextToArea(bottom, Graphics.FONT_XTINY, (w * 0.5).toNumber(), (h * 0.1).toNumber(), true);
+        var fitted = Graphics.fitTextToArea(bottom, Graphics.FONT_XTINY, (w * 0.58).toNumber(), (h * 0.1).toNumber(), true);
         dc.setColor(bottomColor, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, h * 0.87, Graphics.FONT_XTINY, fitted, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
@@ -261,6 +307,9 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
         if (_view.hold.isHolding()) {
             return true; // key auto-repeat while held: keep the hold going
         }
+        if (!_view.phoneOk()) {
+            return true; // greyed out; released → doPrimary buzzes
+        }
         if (needsHold()) {
             var blocked = _view.unlockBlocked();
             if (blocked != null) {
@@ -282,8 +331,8 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
             if (!_view.hold.end()) {
                 _view.showMessage(WatchUi.loadResource(Rez.Strings.HoldLonger) as String);
             }
-        } else if (_view.hold.progress == 0.0 && !needsHold()) {
-            _view.doPrimary(); // Lock (or Unlock when hold is switched off)
+        } else if (_view.hold.progress == 0.0 && (!needsHold() || !_view.phoneOk())) {
+            _view.doPrimary(); // Lock (or Unlock when hold is off); buzzes if no phone
         }
         _view.hold.progress = 0.0;
         return true;

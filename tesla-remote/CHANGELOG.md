@@ -2,6 +2,16 @@
 
 Version numbers follow MAJOR.MINOR.PATCH.
 
+## 0.4.2 — 2026-11-30 (not yet deployed)
+- Second simulator review (failures, charge port, pickers, phone away, off-wrist, re-pair).
+- Fixed: re-pairing with a new code was impossible once paired; must-act errors (re-pair,
+  clock, https, server URL) now stay on screen; all errors shortened to fit the round screen;
+  without a phone the action button greys out ("Phone offline") and the screen recovers by
+  itself; charge limit / temperature / seat labels update after a change.
+- Verified: refused commands flip their switch back; charge port needs a hold; "Waking car"
+  shows; off-wrist unlock is refused and nothing is sent.
+- Local server: `-fail cmd1,cmd2` makes the pretend car refuse commands (testing only).
+
 ## 0.4.1 — 2026-11-30 (not yet deployed)
 - Controls hardened and tested with the physical buttons in the simulator: a START release
   after a hold no longer closes the progress screen; no stuck hold ring; screen taps are never

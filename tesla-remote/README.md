@@ -34,6 +34,7 @@ Every action works with the **buttons alone** (gloves, running) and with **touch
 | **Open charge port** | **Hold START** | Press and hold | Like unlock: a quick press isn't enough |
 | **Sending / Waking car** | **BACK** closes | Swipe right | The command still finishes; home refreshes when you return |
 | Anywhere | **BACK** | Swipe right | Go back / leave the app |
+| Phone out of reach | (greyed out: "Phone offline") | | Nothing is sent; the screen recovers by itself when the phone is back |
 
 Built-in safety:
 - Pressing twice sends one command.

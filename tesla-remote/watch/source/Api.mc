@@ -160,6 +160,12 @@ module Errors {
         return text;
     }
 
+    // Errors only you can fix (re-pair, settings, clock): keep them on screen.
+    function needsAction(code as Number) as Boolean {
+        return code == 401 || code == ApiClient.ERR_NO_SERVER || code == ApiClient.ERR_NOT_PAIRED ||
+               code == Communications.SECURE_CONNECTION_REQUIRED;
+    }
+
     // Job error codes from server/internal/worker.
     function job(e as String) as String {
         var id = Rez.Strings.ErrFailed;

@@ -3,6 +3,7 @@ package tesla
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sync"
 	"time"
 
@@ -15,7 +16,9 @@ type Fake struct {
 	mu        sync.Mutex
 	WakeDelay time.Duration
 	FailNext  error // if set, the next Execute returns it once
-	Executed  []string
+	// FailAlways makes these commands always fail (local testing of error screens).
+	FailAlways map[string]bool
+	Executed   []string
 
 	awakeAt  time.Time
 	awake    bool
@@ -82,6 +85,9 @@ func (f *Fake) Execute(ctx context.Context, spec features.Spec, a features.Args)
 		err := f.FailNext
 		f.FailNext = nil
 		return err
+	}
+	if f.FailAlways[spec.Name] {
+		return errors.New("pretend car refused " + spec.Name)
 	}
 	f.Executed = append(f.Executed, spec.Name)
 	switch spec.Name {

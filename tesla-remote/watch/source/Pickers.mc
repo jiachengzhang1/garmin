@@ -13,14 +13,17 @@ class ValuePickerView extends WatchUi.View {
     private var _max as Float;
     private var _step as Float;
     private var _kind as Symbol;
+    private var _item as WatchUi.MenuItem or Null;
 
-    function initialize(title as String, start as Float, min as Float, max as Float, step as Float, kind as Symbol) {
+    function initialize(title as String, start as Float, min as Float, max as Float, step as Float, kind as Symbol,
+                        item as WatchUi.MenuItem or Null) {
         View.initialize();
         _title = title;
         _min = min;
         _max = max;
         _step = step;
         _kind = kind;
+        _item = item;
         value = start;
     }
 
@@ -40,13 +43,17 @@ class ValuePickerView extends WatchUi.View {
         return _kind == :temp ? Fmt.setTemp(value) : value.toNumber().toString() + "%";
     }
 
+    private function labelSync() as DoneCallback or Null {
+        return _item != null ? new SubLabelSync(_item as WatchUi.MenuItem, text()).method(:done) : null;
+    }
+
     function confirm() as Void {
         WatchUi.popView(WatchUi.SLIDE_RIGHT);
         if (_kind == :temp) {
             Settings.setTempC(value);
-            Commands.run("cmd=set_temp&t=" + value.format("%.1f"), _title);
+            Commands.runThen("cmd=set_temp&t=" + value.format("%.1f"), _title, labelSync());
         } else {
-            Commands.run("cmd=charge_limit&pct=" + value.toNumber().toString(), _title);
+            Commands.runThen("cmd=charge_limit&pct=" + value.toNumber().toString(), _title, labelSync());
         }
     }
 
