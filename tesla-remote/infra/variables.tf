@@ -4,9 +4,13 @@ variable "region" {
   default     = "us-east-2"
 }
 
-variable "zone_name" {
-  description = "Your domain's Route 53 hosted zone, e.g. example.com."
+variable "domain" {
+  description = "Your domain, registered at Cloudflare, e.g. example.com. AWS only manages <app_subdomain>.<domain>; the rest stays at Cloudflare."
   type        = string
+  validation {
+    condition     = can(regex("^[a-z0-9-]+(\\.[a-z0-9-]+)+$", var.domain))
+    error_message = "Use the bare domain, lowercase, e.g. example.com (no https://, no subdomain)."
+  }
 }
 
 variable "app_subdomain" {

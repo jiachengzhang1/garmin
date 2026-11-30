@@ -20,7 +20,10 @@ About an hour, mostly clicking. Do the steps in order. Each step ends with a ✅
    ```
 
    Confirm your Region in *AWS Settings → View all projects → Overview → Additional Info → Region*. It should say **us-east-2**.
-3. **Domain:** buy one in the AWS console under *Route 53 → Registered domains* (about $15/yr). Route 53 creates the "hosted zone" for you. Domain fees may not be covered by your Free-plan credits.
+3. **Domain:** buy a `.com` at [Cloudflare Registrar](https://dash.cloudflare.com/) (about $10.50/yr, at cost; free DNS).
+   - Turn on two-step sign-in for your Cloudflare account.
+   - Keep the domain locked (Cloudflare's default).
+   - The domain stays at Cloudflare. Only `car.<your domain>` is handed to AWS in step 2.
 4. **Tesla developer account:** <https://developer.tesla.com> → sign in with your Tesla account → *Create application*.
    - **Name:** anything, e.g. "My watch remote"
    - **Allowed origin:** `https://car.<your domain>`
@@ -60,15 +63,44 @@ cp terraform.tfvars.example terraform.tfvars && open -e terraform.tfvars   # you
 ../../../scripts/with-aws.sh terraform apply
 ```
 
-**This app:**
+**This app.** Fill in your settings and connect Terraform to the shared state:
 
 ```bash
 cd ~/Projects/garmin/tesla-remote/infra
 cp terraform.tfvars.example terraform.tfvars
-open -e terraform.tfvars        # domain, Tesla Client ID, VIN, email
+open -e terraform.tfvars        # domain (e.g. example.com), Tesla Client ID, VIN, email
 ../../scripts/with-aws.sh terraform init -backend-config=../../platform/aws/backend.hcl
-cd .. && make deploy
+cd ..
 ```
+
+**Hand `car.<your domain>` to AWS** (once):
+
+```bash
+make dns
+```
+
+It creates a small DNS zone for `car.<your domain>` and prints 4 nameservers. In **Cloudflare → your domain → DNS → Records**, add 4 records, one per nameserver:
+
+| Type | Name | Content | TTL |
+|---|---|---|---|
+| NS | `car` | the 1st nameserver printed (e.g. `ns-123.awsdns-45.com`) | Auto |
+| NS | `car` | the 2nd | Auto |
+| NS | `car` | the 3rd | Auto |
+| NS | `car` | the 4th | Auto |
+
+Leave everything else in Cloudflare as it is. Then run this until it says **OK** (usually a few minutes):
+
+```bash
+make dns-check
+```
+
+**Create everything else:**
+
+```bash
+make deploy
+```
+
+The deploy waits for AWS to issue the HTTPS certificate, which needs the NS records above. If it seems stuck at `aws_acm_certificate_validation`, re-check them.
 
 If `apply` complains about *reserved concurrency*, set `reserved_concurrency = -1` in `terraform.tfvars` and run `make deploy` again. New accounts have a low limit, which AWS raises with use.
 

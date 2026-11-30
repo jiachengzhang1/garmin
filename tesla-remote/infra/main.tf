@@ -4,7 +4,7 @@ data "aws_partition" "p" {}
 locals {
   name       = "tesla-remote"
   account_id = data.aws_caller_identity.me.account_id
-  app_domain = "${var.app_subdomain}.${var.zone_name}"
+  app_domain = "${var.app_subdomain}.${var.domain}"
   public_key = fileexists(var.public_key_path) ? file(var.public_key_path) : ""
 }
 

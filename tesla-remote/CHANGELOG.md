@@ -2,6 +2,11 @@
 
 Version numbers follow MAJOR.MINOR.PATCH.
 
+## 0.3.1 — 2026-11-30 (not yet deployed)
+- Domain is registered at Cloudflare; Terraform creates a Route 53 zone only for
+  `car.<domain>` and prints the 4 NS records to add in Cloudflare (`make dns`,
+  `make dns-check`). Variable `zone_name` is now `domain`.
+
 ## 0.3.0 — 2026-11-30 (not yet deployed)
 - Moved to the AWS project "Garmin Apps" (new AWS experience): everything in **us-east-2**.
 - The Tesla public key is now served by the API at `https://car.<domain>/.well-known/…`

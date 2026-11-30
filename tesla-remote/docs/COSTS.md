@@ -1,14 +1,14 @@
 # What it costs
 
-**Budget: under $5/month. Expected: about $3.20/month, domain included.**
+**Budget: under $5/month. Expected: about $2.85/month, domain included.**
 
 ## Monthly estimate (one user, normal daily use)
 
 | Item | $/month | Notes |
 |---|---:|---|
 | KMS key | 1.00 | One key encrypts everything. Requests stay inside the 20,000/month free tier. |
-| Domain (.com) | ~1.25 | About $15/year. **$0 if you already own a domain** (use a subdomain). The app uses one name: `car.<domain>`. |
-| Route 53 hosted zone | 0.50 | Flat fee per domain. |
+| Domain (.com at Cloudflare) | ~0.90 | About $10.50/year at cost, with free DNS. Paid to Cloudflare, not AWS. |
+| Route 53 zone for `car.<domain>` | 0.50 | Only the `car.` part is handed to AWS. |
 | Secrets Manager | 0.40 | One secret (Tesla client secret + car key). |
 | Lambda | 0 | Always-free tier: 1M requests/month. You'll use about 3,000. |
 | API Gateway (HTTP API) | ~0.01 | $1 per million requests. |
@@ -19,7 +19,7 @@
 | CloudTrail, Budgets | ~0.01 | First trail is free; 2 budgets are free. |
 | **AWS total** | **~1.95** | |
 | **Tesla Fleet API** | **0** | Covered by Tesla's $10/month credit (see below). |
-| **Everything** | **~3.20** | |
+| **Everything** | **~2.85** | |
 
 ### Tesla API: why it stays free
 
@@ -49,7 +49,7 @@ Example: 5 app opens and 4 commands a day, every day, comes to about **$5.70/mon
 
 | Change | Saves |
 |---|---:|
-| Use a domain you already own (any subdomain works) | ~$1.25 |
+| Use a domain you already own (any subdomain works) | ~$0.90 |
 | Store the secret in SSM Parameter Store instead of Secrets Manager | $0.40 |
 
 Both are optional; the current setup is already under budget.

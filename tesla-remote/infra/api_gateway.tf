@@ -4,8 +4,12 @@
 # needed. The default *.execute-api URL is switched off: the custom domain with
 # modern TLS is the only way in.
 
-data "aws_route53_zone" "main" {
-  name = var.zone_name
+# A DNS zone just for car.<domain>. The domain itself stays at Cloudflare;
+# Cloudflare hands this one name to AWS with 4 NS records (see output
+# "cloudflare_ns_records" and docs/SETUP.md step 2).
+resource "aws_route53_zone" "app" {
+  name    = local.app_domain
+  comment = "${local.name}: delegated from Cloudflare"
 }
 
 resource "aws_acm_certificate" "api" {
@@ -18,16 +22,22 @@ resource "aws_acm_certificate" "api" {
 
 resource "aws_route53_record" "api_cert" {
   for_each = { for o in aws_acm_certificate.api.domain_validation_options : o.domain_name => o }
-  zone_id  = data.aws_route53_zone.main.zone_id
+  zone_id  = aws_route53_zone.app.zone_id
   name     = each.value.resource_record_name
   type     = each.value.resource_record_type
   records  = [each.value.resource_record_value]
   ttl      = 300
 }
 
+# Waits until the certificate is issued, which only happens once Cloudflare
+# points car.<domain> at the zone above. If this step hangs, check the NS
+# records in Cloudflare.
 resource "aws_acm_certificate_validation" "api" {
   certificate_arn         = aws_acm_certificate.api.arn
   validation_record_fqdns = [for r in aws_route53_record.api_cert : r.fqdn]
+  timeouts {
+    create = "30m"
+  }
 }
 
 resource "aws_apigatewayv2_api" "main" {
@@ -121,7 +131,7 @@ resource "aws_apigatewayv2_api_mapping" "api" {
 }
 
 resource "aws_route53_record" "api" {
-  zone_id = data.aws_route53_zone.main.zone_id
+  zone_id = aws_route53_zone.app.zone_id
   name    = local.app_domain
   type    = "A"
   alias {

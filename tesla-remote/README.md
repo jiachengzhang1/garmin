@@ -18,7 +18,7 @@ Control your Tesla from your Garmin watch: see status, lock/unlock, warm up or d
 | `watch/` | The Garmin app (Monkey C) |
 | `server/` | The Go code: API, background worker, `admin` laptop tool, attack tests |
 | `infra/` | Terraform for AWS: encrypted storage, Lambdas, HTTPS, alerts, dashboard |
-| `docs/` | [Setup guide](docs/SETUP.md) · [How it works](docs/ARCHITECTURE.md) · [Costs](docs/COSTS.md) (~$3.20/mo) · [Logs](docs/LOGS.md) |
+| `docs/` | [Setup guide](docs/SETUP.md) · [How it works](docs/ARCHITECTURE.md) · [Costs](docs/COSTS.md) (~$2.85/mo) · [Logs](docs/LOGS.md) |
 | `SECURITY.md` | Threats, defenses, review results, "If I think it's hacked" checklist |
 
 ## Quick start

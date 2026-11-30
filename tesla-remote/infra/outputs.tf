@@ -8,6 +8,14 @@ output "app_domain" {
   value       = local.app_domain
 }
 
+output "cloudflare_ns_records" {
+  description = "Add these in Cloudflare → your domain → DNS → Records: type NS, name as shown, one record per nameserver."
+  value = join("\n", concat(
+    ["In Cloudflare, add 4 records (Type NS, Name ${var.app_subdomain}, TTL Auto):"],
+    [for ns in aws_route53_zone.app.name_servers : "  NS  ${var.app_subdomain}  ->  ${ns}"]
+  ))
+}
+
 output "public_key_url" {
   value = "https://${local.app_domain}/.well-known/appspecific/com.tesla.3p.public-key.pem"
 }

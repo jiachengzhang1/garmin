@@ -15,7 +15,7 @@ My Garmin watch apps, plus the small AWS pieces some of them need, in one repo.
 | Run all tests (same as GitHub) | `make check` · [docs/testing.md](docs/testing.md) |
 | Review the watch UI | [docs/testing.md → Reviewing the watch UI](docs/testing.md#reviewing-the-watch-ui) |
 | Read logs | [tesla-remote/docs/LOGS.md](tesla-remote/docs/LOGS.md) |
-| Know what it costs | [tesla-remote/docs/COSTS.md](tesla-remote/docs/COSTS.md) (about $3.20/month) |
+| Know what it costs | [tesla-remote/docs/COSTS.md](tesla-remote/docs/COSTS.md) (about $2.85/month) |
 | Use AWS for another project | [docs/aws.md](docs/aws.md) |
 | Start a new app | [docs/new-app.md](docs/new-app.md) |
 | Rules for AI agents / contributors | [CLAUDE.md](CLAUDE.md) |
