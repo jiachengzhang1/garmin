@@ -36,9 +36,10 @@ func main() {
 	local := flag.Bool("local", false, "run a local server with a pretend car (for the watch simulator)")
 	addr := flag.String("addr", "127.0.0.1:8080", "listen address for -local")
 	feat := flag.String("features", "lock,unlock,climate,charging,sentry", "features for -local")
+	pairCode := flag.String("pair-code", "", "fixed 6-digit pairing code for -local (default: random)")
 	flag.Parse()
 	if *local {
-		runLocal(*addr, *feat)
+		runLocal(*addr, *feat, *pairCode)
 		return
 	}
 	ctx := context.Background()
@@ -66,7 +67,7 @@ func (g goDispatch) Dispatch(_ context.Context, id string) error {
 	return nil
 }
 
-func runLocal(addr, feat string) {
+func runLocal(addr, feat, fixedCode string) {
 	log := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	fs, err := features.Parse(feat)
 	if err != nil {
@@ -83,6 +84,21 @@ func runLocal(addr, feat string) {
 	srv := &api.Server{Store: st, Sealer: sl, Car: car, Features: fs, Dispatcher: goDispatch{w}, Notifier: n, Log: log}
 
 	code, hash, _ := auth.NewPairCode()
+	if fixedCode != "" {
+		if !auth.ValidPairCodeFormat(fixedCode) {
+			log.Error("pair-code must be 6 digits")
+			os.Exit(2)
+		}
+		code, hash = fixedCode, auth.HashPairCode(fixedCode)
+	}
+	// Local test server: allow re-pairing the simulator any number of times.
+	go func() {
+		for range time.Tick(5 * time.Second) {
+			if p, _ := st.GetPairing(context.Background()); p == nil {
+				_ = st.PutPairing(context.Background(), store.Pairing{CodeHash: hash, ExpiresAt: time.Now().Add(time.Hour)})
+			}
+		}
+	}()
 	_ = st.PutPairing(context.Background(), store.Pairing{CodeHash: hash, ExpiresAt: time.Now().Add(time.Hour)})
 	fmt.Printf("\n  Local test server with a PRETEND car on http://%s\n  Pairing code (valid 1 hour): %s\n  Features: %v\n\n", addr, code, fs.List())
 

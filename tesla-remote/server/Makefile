@@ -34,8 +34,9 @@ vuln:
 
 check: test lint vuln
 
+# Pretend-car server for the watch simulator (pairing code 123456, local only).
 local:
-	go run ./cmd/api -local
+	go run ./cmd/api -local -pair-code 123456
 
 admin:
 	go build -o admin ./cmd/admin

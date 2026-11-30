@@ -56,7 +56,7 @@ module Settings {
     }
 
     function saveServerFeatures(f as Array) as Void {
-        Storage.setValue("features", f as Array<PropertyValueType>);
+        Storage.setValue("features", f as Array<Storage.ValueType>);
     }
 
     function showClimate() as Boolean { return flag("showClimate", true) && serverAllows("climate"); }

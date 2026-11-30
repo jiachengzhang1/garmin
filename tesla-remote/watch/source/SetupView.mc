@@ -32,7 +32,12 @@ class SetupView extends WatchUi.View {
 
     function onPair(code as Number, data as Dictionary or Null) as Void {
         _busy = false;
-        Settings.clearPairCode(); // one-time code: never keep it
+        // A code works once. Forget it once the SERVER has answered (used,
+        // wrong, expired or locked); keep it after a network hiccup so START
+        // can retry without retyping.
+        if (code == 200 || code == 403 || code == 400) {
+            Settings.clearPairCode();
+        }
         if (code == 200 && data != null && data["id"] instanceof String && data["secret"] instanceof String) {
             Storage.setValue("deviceId", data["id"] as String);
             Storage.setValue("secret", data["secret"] as String);
@@ -41,7 +46,7 @@ class SetupView extends WatchUi.View {
             WatchUi.switchToView(home, new HomeDelegate(home), WatchUi.SLIDE_LEFT);
             return;
         }
-        _msg = Errors.http(code, data);
+        _msg = Errors.http(code, data) + "\n" + (WatchUi.loadResource(Rez.Strings.SetupRetry) as String);
         Commands.vibe(false);
         WatchUi.requestUpdate();
     }

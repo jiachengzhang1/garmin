@@ -2,6 +2,15 @@
 
 Version numbers follow MAJOR.MINOR.PATCH.
 
+## 0.4.0 — 2026-11-30 (not yet deployed)
+- Watch app compiles under strict type checking (SDK 9.3.0, Forerunner 970); unit tests pass
+  in the simulator, including the shared signing test vector.
+- Reviewed in the simulator end to end (pairing, status, actions, climate preset, unlock by
+  hold, lock by tap). Fixes: pairing code kept after network errors; clear HTTPS-required
+  message; unknown errors show their code; layout spacing; shorter labels; hints auto-clear;
+  65x65 launcher icon; glyphs the watch font lacks removed.
+- `make -C watch sim` (preset simulator build) + `make -C server local` (pairing code 123456).
+
 ## 0.3.2 — 2026-11-30 (not yet deployed)
 - DNS stays fully at Cloudflare (no Route 53 zone): Terraform prints 2 CNAME records to add
   by hand (`make dns` → certificate record, `make deploy` → car record). AWS cost ~$1.45/mo.

@@ -1,24 +1,24 @@
 <strings>
-    <string id="AppName">Tesla Remote</string>
+    <string id="AppName" scope="glance">Tesla Remote</string>
 
     <!-- Home -->
-    <string id="Locked">Locked</string>
-    <string id="Unlocked">Unlocked</string>
-    <string id="HoldToUnlock">Hold START to unlock</string>
-    <string id="TouchHoldToUnlock">Touch and hold to unlock</string>
-    <string id="PressToUnlock">START to unlock</string>
-    <string id="PressToLock">START to lock</string>
+    <string id="Locked" scope="glance">Locked</string>
+    <string id="Unlocked" scope="glance">Unlocked</string>
+    <string id="HoldToUnlock">Hold to unlock</string>
+    <string id="TouchHoldToUnlock">Press and hold</string>
+    <string id="PressToUnlock">Unlock</string>
+    <string id="PressToLock">Lock</string>
     <string id="KeepHolding">Keep holding…</string>
-    <string id="UpdatedAgo">Updated $1$ ago</string>
-    <string id="JustNow">Updated just now</string>
-    <string id="NoData">No status yet</string>
+    <string id="UpdatedAgo" scope="glance">$1$ ago</string>
+    <string id="JustNow" scope="glance">Just now</string>
+    <string id="NoData" scope="glance">No status yet</string>
     <string id="Loading">Checking car…</string>
     <string id="CachedHint">Saved status. UP = refresh</string>
     <string id="InsideOutside">In $1$ · Out $2$</string>
     <string id="ClimateOn">Climate on $1$</string>
     <string id="Charging">Charging</string>
     <string id="Sentry">Sentry</string>
-    <string id="OffWrist">Put the watch on to unlock</string>
+    <string id="OffWrist">Wear watch to unlock</string>
 
     <!-- Menus -->
     <string id="Actions">Actions</string>
@@ -45,17 +45,17 @@
     <string id="Closed">Closed</string>
     <string id="On">On</string>
     <string id="Off">Off</string>
-    <string id="LevelOff">Off</string>
-    <string id="LevelLow">Low</string>
-    <string id="LevelMed">Medium</string>
-    <string id="LevelHigh">High</string>
+    <string id="LevelOff" scope="glance">Off</string>
+    <string id="LevelLow" scope="glance">Low</string>
+    <string id="LevelMed" scope="glance">Medium</string>
+    <string id="LevelHigh" scope="glance">High</string>
     <string id="ShowClimate">Show Climate</string>
     <string id="ShowCharging">Show Charging</string>
     <string id="ShowSentry">Show Sentry</string>
     <string id="HoldUnlockSetting">Hold to unlock</string>
     <string id="WristSetting">Unlock only on wrist</string>
     <string id="AdjustHint">UP/DOWN to change, START to set</string>
-    <string id="HoldToOpenPort">Hold START to open port</string>
+    <string id="HoldToOpenPort">Hold to open port</string>
 
     <!-- Progress -->
     <string id="Sending">Sending…</string>
@@ -63,13 +63,14 @@
     <string id="WakingSub">Can take up to a minute</string>
     <string id="Talking">Talking to car…</string>
     <string id="Done">Done</string>
-    <string id="BackStillRuns">BACK: stop watching (it still runs)</string>
+    <string id="BackStillRuns">BACK to close</string>
 
     <!-- Pairing -->
     <string id="Pairing">Pairing…</string>
     <string id="Paired">Paired!</string>
     <string id="SetupTitle">Set up</string>
-    <string id="SetupBody">On your phone: Garmin Connect → this app → Settings. Enter Server URL and the 6-digit pairing code.</string>
+    <string id="SetupBody">In Garmin Connect on your phone, open this app's Settings. Enter the Server URL and pairing code.</string>
+    <string id="SetupRetry">START to retry</string>
 
     <!-- Errors, in plain words -->
     <string id="ErrNoPhone">Can't reach your phone</string>
@@ -87,13 +88,14 @@
     <string id="ErrBadCode">Wrong pairing code</string>
     <string id="ErrPairLocked">Too many tries. Make a new code.</string>
     <string id="ErrNoPairing">Code expired. Make a new code.</string>
+    <string id="ErrNeedHttps">Server must use https://</string>
     <string id="ErrNoServer">Set Server URL (https://…) in app settings</string>
     <string id="ErrGaveUp">Still running. Check again soon.</string>
     <string id="ErrUnknown">Something went wrong</string>
     <string id="ErrExpired">Too slow to reach car. Nothing was done.</string>
 
     <!-- Glance -->
-    <string id="GlanceNoData">Open to set up</string>
+    <string id="GlanceNoData" scope="glance">Open to set up</string>
 
     <!-- Settings labels (Garmin Connect app) -->
     <string id="SetServerUrl">Server URL</string>

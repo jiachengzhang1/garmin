@@ -1,0 +1,5 @@
+# Simulator build: same app, but settings preset for the local pretend-car
+# server (`make -C ../server local`): http://127.0.0.1:8080, pairing code 123456.
+project.manifest = manifest.xml
+base.sourcePath = source;test
+base.resourcePath = resources/strings;resources/drawables;resources/settings;resources-sim/properties

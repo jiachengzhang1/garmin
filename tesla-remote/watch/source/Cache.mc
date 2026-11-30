@@ -8,7 +8,7 @@ import Toybox.Time;
 module Cache {
 
     function save(st as Dictionary) as Void {
-        Storage.setValue("status", st as Dictionary<PropertyKeyType, PropertyValueType>);
+        Storage.setValue("status", st as Dictionary<Storage.KeyType, Storage.ValueType>);
         Storage.setValue("savedAt", Time.now().value());
     }
 

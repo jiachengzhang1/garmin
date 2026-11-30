@@ -88,7 +88,7 @@ class ApiClient {
             headers["Content-Type"] = Communications.REQUEST_CONTENT_TYPE_JSON;
         }
         _cb = cb;
-        Communications.makeWebRequest(base + path, params, {
+        Communications.makeWebRequest(base + path, params as Dictionary<Object, Object> or Null, {
             :method => httpMethod,
             :headers => headers,
             :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
@@ -99,7 +99,7 @@ class ApiClient {
         var cb = _cb;
         _cb = null;
         if (cb != null) {
-            cb.invoke(code, (data instanceof Dictionary) ? data : null);
+            cb.invoke(code, (data instanceof Dictionary) ? data as Dictionary<Object, Object> : null);
         }
     }
 }
@@ -115,6 +115,8 @@ module Errors {
         } else if (code == Communications.BLE_HOST_TIMEOUT || code == Communications.BLE_SERVER_TIMEOUT ||
                    code == Communications.NETWORK_REQUEST_TIMED_OUT) {
             id = Rez.Strings.ErrTimeout;
+        } else if (code == Communications.SECURE_CONNECTION_REQUIRED) {
+            id = Rez.Strings.ErrNeedHttps;
         } else if (code == ApiClient.ERR_NO_SERVER) {
             id = Rez.Strings.ErrNoServer;
         } else if (code == ApiClient.ERR_NOT_PAIRED) {
@@ -136,7 +138,11 @@ module Errors {
         } else if (code >= 500) {
             id = Rez.Strings.ErrServer;
         }
-        return WatchUi.loadResource(id) as String;
+        var text = WatchUi.loadResource(id) as String;
+        if (id == Rez.Strings.ErrUnknown) {
+            text += " (" + code.toString() + ")"; // helps troubleshooting
+        }
+        return text;
     }
 
     // Job error codes from server/internal/worker.

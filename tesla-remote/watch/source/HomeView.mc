@@ -2,6 +2,7 @@ import Toybox.Activity;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.System;
+import Toybox.Timer;
 import Toybox.WatchUi;
 
 // Home screen: battery ring, lock state, climate/charging/Sentry, temperatures,
@@ -13,6 +14,7 @@ class HomeView extends WatchUi.View {
 
     var loading as Boolean = false;
     var message as String or Null = null;
+    private var _msgTimer as Timer.Timer or Null = null;
     var hold as HoldTracker;
     private var _fetched as Boolean = false;
 
@@ -21,7 +23,25 @@ class HomeView extends WatchUi.View {
         hold = new HoldTracker(method(:onHoldDone));
     }
 
+    // Short hints/errors under the button disappear after 5 s.
+    function showMessage(m as String) as Void {
+        message = m;
+        if (_msgTimer != null) {
+            (_msgTimer as Timer.Timer).stop();
+        }
+        _msgTimer = new Timer.Timer();
+        (_msgTimer as Timer.Timer).start(method(:clearMessage), 5000, false);
+        WatchUi.requestUpdate();
+    }
+
+    function clearMessage() as Void {
+        message = null;
+        _msgTimer = null;
+        WatchUi.requestUpdate();
+    }
+
     function onShow() as Void {
+        message = null;
         if (!_fetched) {
             _fetched = true;
             refresh();
@@ -30,6 +50,10 @@ class HomeView extends WatchUi.View {
 
     function onHide() as Void {
         hold.stop();
+        if (_msgTimer != null) {
+            (_msgTimer as Timer.Timer).stop();
+            _msgTimer = null;
+        }
     }
 
     // Reads Tesla's cached copy via the server. Free of car wake-ups.
@@ -53,7 +77,7 @@ class HomeView extends WatchUi.View {
                 Settings.saveServerFeatures(data["f"] as Array);
             }
         } else {
-            message = Errors.http(code, data);
+            showMessage(Errors.http(code, data));
         }
         WatchUi.requestUpdate();
     }
@@ -89,13 +113,12 @@ class HomeView extends WatchUi.View {
         if (wantsUnlock()) {
             var blocked = unlockBlocked();
             if (blocked != null) {
-                message = blocked;
-                WatchUi.requestUpdate();
+                showMessage(blocked as String);
                 return;
             }
-            Commands.run("cmd=unlock", WatchUi.loadResource(Rez.Strings.Unlocked) as String);
+            Commands.run("cmd=unlock", WatchUi.loadResource(Rez.Strings.PressToUnlock) as String);
         } else {
-            Commands.run("cmd=lock", WatchUi.loadResource(Rez.Strings.Locked) as String);
+            Commands.run("cmd=lock", WatchUi.loadResource(Rez.Strings.PressToLock) as String);
         }
     }
 
@@ -141,7 +164,7 @@ class HomeView extends WatchUi.View {
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, h * 0.38, Graphics.FONT_NUMBER_MEDIUM, bat != null ? bat.toString() + "%" : "--", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.49, Graphics.FONT_TINY, Fmt.distance(Cache.num(st, "rng")), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(cx, h * 0.535, Graphics.FONT_TINY, Fmt.distance(Cache.num(st, "rng")), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
         // What's running: climate / charging / Sentry.
         var parts = [] as Array<String>;
@@ -155,7 +178,7 @@ class HomeView extends WatchUi.View {
         if (Cache.bool(st, "sen") == true) {
             parts.add(WatchUi.loadResource(Rez.Strings.Sentry) as String);
         }
-        var y = h * 0.57;
+        var y = h * 0.605;
         if (parts.size() > 0) {
             var line = parts[0];
             for (var i = 1; i < parts.size(); i++) {
@@ -165,7 +188,7 @@ class HomeView extends WatchUi.View {
             dc.drawText(cx, y, Graphics.FONT_XTINY, line, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         }
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.64, Graphics.FONT_XTINY,
+        dc.drawText(cx, h * 0.668, Graphics.FONT_XTINY,
             Lang.format(WatchUi.loadResource(Rez.Strings.InsideOutside) as String, [Fmt.temp(Cache.float(st, "tin")), Fmt.temp(Cache.float(st, "tout"))]),
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
@@ -178,9 +201,9 @@ class HomeView extends WatchUi.View {
         } else {
             label = WatchUi.loadResource(Rez.Strings.PressToLock) as String;
         }
-        var bw = (w * 0.62).toNumber();
+        var bw = (w * 0.66).toNumber();
         var bh = (h * 0.11).toNumber();
-        var by = (h * 0.72).toNumber();
+        var by = (h * 0.715).toNumber();
         dc.setColor(wantsUnlock() ? Graphics.COLOR_ORANGE : Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(cx - bw / 2, by, bw, bh, bh / 2);
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
@@ -197,9 +220,9 @@ class HomeView extends WatchUi.View {
         } else {
             bottom = Fmt.age(Cache.ageSeconds());
         }
-        var fitted = Graphics.fitTextToArea(bottom, Graphics.FONT_XTINY, (w * 0.6).toNumber(), (h * 0.1).toNumber(), true);
+        var fitted = Graphics.fitTextToArea(bottom, Graphics.FONT_XTINY, (w * 0.5).toNumber(), (h * 0.1).toNumber(), true);
         dc.setColor(bottomColor, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.89, Graphics.FONT_XTINY, fitted, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(cx, h * 0.87, Graphics.FONT_XTINY, fitted, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 }
 
@@ -236,8 +259,7 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
         }
         if (_view.hold.isHolding()) {
             if (!_view.hold.end()) {
-                _view.message = WatchUi.loadResource(Rez.Strings.HoldToUnlock) as String;
-                WatchUi.requestUpdate();
+                _view.showMessage(WatchUi.loadResource(Rez.Strings.HoldToUnlock) as String);
             }
         } else if (!(_view.wantsUnlock() && _view.unlockNeedsHold()) && _view.hold.progress == 0.0) {
             _view.doPrimary();
@@ -253,8 +275,7 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
             return true;
         }
         if (_view.wantsUnlock() && _view.unlockNeedsHold()) {
-            _view.message = WatchUi.loadResource(Rez.Strings.TouchHoldToUnlock) as String;
-            WatchUi.requestUpdate();
+            _view.showMessage(WatchUi.loadResource(Rez.Strings.TouchHoldToUnlock) as String);
             return true;
         }
         _view.doPrimary();

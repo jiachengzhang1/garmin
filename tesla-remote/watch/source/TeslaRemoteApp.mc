@@ -9,6 +9,8 @@ class TeslaRemoteApp extends Application.AppBase {
         AppBase.initialize();
     }
 
+    // Never called in glance mode, so it may use the full app's views.
+    (:typecheck(disableGlanceCheck))
     function getInitialView() as [WatchUi.Views] or [WatchUi.Views, WatchUi.InputDelegates] {
         if (!Settings.isPaired()) {
             var setup = new SetupView();

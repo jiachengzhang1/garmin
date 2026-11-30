@@ -11,6 +11,14 @@ Control your Tesla from your Garmin watch: see status, lock/unlock, warm up or d
 
 **Why a server?** Since 2024, Teslas only obey commands signed with a key the car trusts. A watch has no safe place for that key, so a small server you own keeps it and signs for you. It's "serverless" on AWS, so it costs about $0–2/month.
 
+## What it looks like
+
+Forerunner 970 simulator, against the local pretend car:
+
+| Home | Actions | Climate | Sending | Done | Unlocked |
+|---|---|---|---|---|---|
+| ![home](docs/screenshots/1-home.jpg) | ![actions](docs/screenshots/2-actions.jpg) | ![climate](docs/screenshots/3-climate.jpg) | ![sending](docs/screenshots/4-sending.jpg) | ![done](docs/screenshots/5-done.jpg) | ![unlocked](docs/screenshots/6-unlocked.jpg) |
+
 ## Folders
 
 | Folder | What's inside |
@@ -30,7 +38,7 @@ Control your Tesla from your Garmin watch: see status, lock/unlock, warm up or d
   make -C tesla-remote local
   ```
 
-  It prints a pairing code. In the Garmin simulator, open the app settings, set Server URL to `http://127.0.0.1:8080`, enter the code, then run:
+  Then, in a second terminal, run this. The simulator build pairs by itself; see [docs/testing.md](../docs/testing.md) for two one-time simulator settings:
 
   ```bash
   make -C tesla-remote/watch sim
