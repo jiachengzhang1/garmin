@@ -9,3 +9,16 @@ skip-check:
   # selected Region (us-east-2) and forbids multi-Region features, so there
   # is nothing to record elsewhere.
   - CKV_AWS_67
+  # S3 buckets here (Terraform state, audit trail) are private, encrypted,
+  # versioned and HTTPS-only. Not added, on purpose:
+  #  - cross-Region replication: forbidden by the AWS project (one Region only)
+  #  - access logs / event notifications: need extra buckets/consumers; low value
+  #    for two internal buckets read only by Terraform and CloudTrail
+  #  - KMS (CMK) encryption for the trail bucket: SSE-S3 avoids a $1/mo key
+  - CKV_AWS_144
+  - CKV_AWS_18
+  - CKV2_AWS_62
+  - CKV_AWS_145
+  # Trail → CloudWatch Logs costs extra ingestion; Event History (90 days,
+  # free) plus the S3 trail (1 year) is enough for one person.
+  - CKV2_AWS_10

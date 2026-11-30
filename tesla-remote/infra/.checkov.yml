@@ -18,3 +18,7 @@ skip-check:
   # No IAM authorizer on API routes: every request carries an HMAC signature
   # that the app checks (watches can't do AWS SigV4).
   - CKV_AWS_309
+  # Secrets Manager automatic rotation: the Tesla client secret and car key
+  # can't be rotated by a Lambda (they're issued by Tesla / paired to the car);
+  # rotate by hand (see SECURITY.md, "If I think it's hacked").
+  - CKV2_AWS_57

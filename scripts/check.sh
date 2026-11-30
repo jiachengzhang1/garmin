@@ -11,6 +11,8 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# Tools installed with `go install` (e.g. tflint) live here.
+[[ -d "$HOME/go/bin" ]] && PATH="$PATH:$HOME/go/bin"
 cd "$ROOT"
 
 failed=()
@@ -18,7 +20,8 @@ skipped=()
 
 bold() { printf '\n\033[1m▶ %s\033[0m\n' "$*"; }
 run() { # run <label> <command...>
-  printf '  • %s ... ' "$1"
+  local label="$1"
+  printf '  • %s ... ' "$label"
   shift
   local out
   if out="$("$@" 2>&1)"; then
@@ -26,7 +29,7 @@ run() { # run <label> <command...>
   else
     echo "FAILED"
     echo "$out" | sed 's/^/      /' | tail -40
-    failed+=("$CURRENT: $1")
+    failed+=("$CURRENT: $label")
   fi
 }
 need() { command -v "$1" >/dev/null 2>&1; }

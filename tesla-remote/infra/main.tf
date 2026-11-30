@@ -5,7 +5,7 @@ locals {
   name       = "tesla-remote"
   account_id = data.aws_caller_identity.me.account_id
   app_domain = "${var.app_subdomain}.${var.zone_name}"
-  public_key = file(var.public_key_path)
+  public_key = fileexists(var.public_key_path) ? file(var.public_key_path) : ""
 }
 
 # ---------------------------------------------------------------------------
@@ -59,11 +59,15 @@ resource "aws_kms_key" "main" {
   policy                  = data.aws_iam_policy_document.kms.json
 }
 
-# Guard: never publish a private key.
-check "public_key_is_public" {
-  assert {
-    condition     = strcontains(local.public_key, "BEGIN PUBLIC KEY") && !strcontains(local.public_key, "PRIVATE")
-    error_message = "public_key_path must point at public-key.pem (a PUBLIC key). Never publish the private key."
+# Guard: the public key must exist, and must never be a private key.
+# (Checked at plan/apply; lint/validate in CI run without the file.)
+resource "terraform_data" "public_key_guard" {
+  input = sha256(local.public_key)
+  lifecycle {
+    precondition {
+      condition     = strcontains(local.public_key, "BEGIN PUBLIC KEY") && !strcontains(local.public_key, "PRIVATE")
+      error_message = "public_key_path must point at public-key.pem from `admin keygen` (a PUBLIC key). Never publish the private key."
+    }
   }
 }
 

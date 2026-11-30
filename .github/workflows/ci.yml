@@ -33,7 +33,7 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_wrapper: false
-      - run: pip install --quiet checkov
+      - run: pip install --quiet checkov==3.4.11  # same version as local
       - run: scripts/check.sh platform
 
   tesla-server:
@@ -44,10 +44,8 @@ jobs:
         with:
           go-version-file: tesla-remote/server/go.mod
           cache-dependency-path: tesla-remote/server/go.sum
-      - uses: golangci/golangci-lint-action@v8
-        with:
-          version: v2.15.0
-          install-only: true
+      - name: Install golangci-lint (same version as local)
+        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
       - run: scripts/check.sh tesla-server
       - uses: actions/upload-artifact@v4
         with:
@@ -63,7 +61,7 @@ jobs:
         with:
           terraform_wrapper: false
       - uses: terraform-linters/setup-tflint@v5
-      - run: pip install --quiet checkov
+      - run: pip install --quiet checkov==3.4.11  # same version as local
       - run: scripts/check.sh tesla-infra
         env:
           GITHUB_TOKEN: ${{ github.token }} # tflint plugin download
