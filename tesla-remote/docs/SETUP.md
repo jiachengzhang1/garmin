@@ -25,15 +25,9 @@ About an hour, mostly clicking. Do the steps in order. Each step ends with a ✅
    - Keep the domain locked (Cloudflare's default).
    - Your domain and its DNS stay at Cloudflare. In step 2 you add 2 records so `car.<your domain>` reaches AWS.
    - Recommended: *Cloudflare → your domain → DNS → Settings → DNSSEC → Enable* (free, protects your DNS from tampering).
-4. **Tesla developer account:** <https://developer.tesla.com> → sign in with your Tesla account → *Create application*.
-   - **Name:** anything, e.g. "My watch remote"
-   - **Allowed origin:** `https://car.<your domain>`
-   - **Redirect URI:** `http://localhost:8765/callback`
-   - **Scopes:** *Vehicle information*, *Vehicle commands*, *Vehicle charging management*
-   - **Billing:** add a payment method. Tesla gives a **$10/month credit**; normal personal use stays under it.
-   - Note the **Client ID** (not secret) and the **Client Secret** (secret: you'll paste it once in step 3).
+4. **Tesla account:** sign in once at <https://developer.tesla.com> to check you can. Don't create the app yet: Tesla checks that `https://car.<your domain>` already works, so the app is created in step 2b, right after AWS is up.
 
-✅ `aws sts get-caller-identity --profile garmin` shows your project's account, and you have a Tesla Client ID and Client Secret.
+✅ `aws sts get-caller-identity --profile garmin` shows your project's account.
 
 ## 1. Make the car key
 
@@ -69,7 +63,7 @@ cp terraform.tfvars.example terraform.tfvars && open -e terraform.tfvars   # you
 ```bash
 cd ~/Projects/garmin/tesla-remote/infra
 cp terraform.tfvars.example terraform.tfvars
-open -e terraform.tfvars        # domain (e.g. example.com), Tesla Client ID, VIN, email
+open -e terraform.tfvars        # domain (e.g. example.com), VIN, email; tesla_client_id = "pending" for now
 ../../scripts/with-aws.sh terraform init -backend-config=../../platform/aws/backend.hcl
 cd ..
 ```
@@ -115,6 +109,27 @@ If `make deploy` seems stuck at `aws_acm_certificate_validation`, re-check recor
 **Check your email** and click *Confirm subscription* from AWS. That's how unlock alerts and security alarms reach you.
 
 ✅ `make dns-check` shows both OK, and opening `https://car.<your domain>/.well-known/appspecific/com.tesla.3p.public-key.pem` shows your **public** key.
+
+## 2b. Create the Tesla app
+
+Now that `https://car.<your domain>` works, <https://developer.tesla.com> → *Create application*:
+- **Name:** anything, e.g. "My watch remote"
+- **OAuth grant type:** *Authorization Code and Machine-to-Machine*
+- **Allowed origin:** `https://car.<your domain>`
+
+  If Tesla says *"Domain is not valid"*, the address isn't live yet: run `make dns-check`. Both records must be **DNS only (grey cloud)**, because Tesla refuses domains behind a reverse proxy like Cloudflare's orange cloud.
+- **Redirect URI:** `http://localhost:8765/callback`
+- **Scopes:** *Vehicle information*, *Vehicle commands*, *Vehicle charging management*
+- **Billing:** add a payment method. Tesla gives a **$10/month credit**; normal personal use stays under it.
+- Note the **Client ID** (not secret) and the **Client Secret** (secret: you'll type it once in step 3).
+
+Put the Client ID in `infra/terraform.tfvars` (replace `"pending"`), then:
+
+```bash
+make deploy
+```
+
+✅ You have a Client ID and Client Secret, and `make deploy` finished.
 
 ## 3. Store the secrets in AWS (encrypted)
 

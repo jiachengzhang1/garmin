@@ -44,7 +44,7 @@ This repo holds Garmin watch apps and the small AWS backends some of them need. 
 | Area | Rules |
 |---|---|
 | **Go** | Standard layout (`cmd/`, `internal/`). `gofmt`; `golangci-lint` (with gosec) must pass. Wrap errors with `%w`. Timeouts on all outside calls. Use `log/slog` JSON. |
-| **Monkey C** | Strict type check (`-l 3`). All UI text in `resources/strings`. Black backgrounds (AMOLED). No background polling. Annotate glance code `(:glance)`. Buttons **and** touch must both work. |
+| **Monkey C** | Strict type check (`-l 3`). All UI text in `resources/strings`. Black backgrounds (AMOLED). No background polling. Annotate glance code `(:glance)`. Buttons **and** touch must both work. Use `Later` (one shared timer), never `new Timer.Timer()` (Connect IQ caps timers). Simulator-only code goes in `source-sim/` (only `sim.jungle` includes it). |
 | **Terraform** | Pinned providers. Remote state in the shared bucket (`key = "<project>/terraform.tfstate"`). Default tags `Project`/`ManagedBy`. `fmt`, `validate`, `tflint` and `checkov` pass. Every checkov skip is explained. |
 | **AWS** | AWS project "Garmin Apps" (new AWS experience, Free plan, $100 credits to 2027-05-30), CLI profile **`garmin`**, Region **us-east-2**: create everything there, nothing in us-east-1. Terraform and Go tools run via `scripts/with-aws.sh` (exports the `aws login` session). Prefix every resource with the app name (`tesla-remote-…`). |
 | **Commits** | Small, clear messages. Pre-commit hooks must pass (`make hooks` once). |

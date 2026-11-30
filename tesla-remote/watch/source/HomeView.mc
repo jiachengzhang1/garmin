@@ -15,8 +15,8 @@ class HomeView extends WatchUi.View {
     var loading as Boolean = false;
     var message as String or Null = null;
     private var _msgGood as Boolean = false; // good news (green) vs a problem (red)
-    private var _msgTimer as Timer.Timer or Null = null;
-    private var _phoneTimer as Timer.Timer or Null = null;
+    private var _msgTimer as Later or Null = null;
+    private var _phoneTimer as Later or Null = null;
     private var _lastPhone as Boolean = true;
     var hold as HoldTracker;
     private var _fetched as Boolean = false;
@@ -44,12 +44,12 @@ class HomeView extends WatchUi.View {
         message = m;
         _msgGood = false;
         if (_msgTimer != null) {
-            (_msgTimer as Timer.Timer).stop();
+            (_msgTimer as Later).stop();
             _msgTimer = null;
         }
         if (!sticky) {
-            _msgTimer = new Timer.Timer();
-            (_msgTimer as Timer.Timer).start(method(:clearMessage), 5000, false);
+            _msgTimer = new Later();
+            (_msgTimer as Later).start(method(:clearMessage), 5000, false);
         }
         WatchUi.requestUpdate();
     }
@@ -76,11 +76,11 @@ class HomeView extends WatchUi.View {
     function onHide() as Void {
         hold.stop();
         if (_phoneTimer != null) {
-            (_phoneTimer as Timer.Timer).stop();
+            (_phoneTimer as Later).stop();
             _phoneTimer = null;
         }
         if (_msgTimer != null) {
-            (_msgTimer as Timer.Timer).stop();
+            (_msgTimer as Later).stop();
             _msgTimer = null;
         }
     }
@@ -146,8 +146,8 @@ class HomeView extends WatchUi.View {
     //   phone back → "Phone connected" + refresh
     function watchPhone() as Void {
         if (_phoneTimer == null) {
-            _phoneTimer = new Timer.Timer();
-            (_phoneTimer as Timer.Timer).start(method(:onPhoneTick), 3000, true);
+            _phoneTimer = new Later();
+            (_phoneTimer as Later).start(method(:onPhoneTick), 3000, true);
         }
         onPhoneTick(); // also catches a change while another screen was open
     }
@@ -184,8 +184,11 @@ class HomeView extends WatchUi.View {
         (k as BleKey).run(:status, method(:onBleStep), method(:onBleStatus), 30000);
     }
 
-    // Phone away: where the screen's data comes from.
+    // Phone away: where the screen's data comes from (or why lock/unlock can't work).
     function awayLine() as String {
+        if (!BleKeyStore.ready()) {
+            return WatchUi.loadResource(Rez.Strings.BtNotReadyLine) as String;
+        }
         if (_bleState == :checking) {
             return WatchUi.loadResource(Rez.Strings.BtStateChecking) as String;
         } else if (_bleState == :live) {
@@ -230,8 +233,8 @@ class HomeView extends WatchUi.View {
 
     function doPrimary() as Void {
         if (!canAct()) {
-            showMessage(WatchUi.loadResource(Rez.Strings.BringPhone) as String);
-            Commands.vibe(false);
+            // No phone and no Bluetooth key: the only way forward is the key setup.
+            BleUi.openMenu();
             return;
         }
         var ble = bluetooth();

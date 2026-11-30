@@ -71,7 +71,7 @@ class CommandRunner {
     private var _payload as String;
     private var _view as ProgressView;
     private var _job as String or Null = null;
-    private var _timer as Timer.Timer or Null = null;
+    private var _timer as Later or Null = null;
     private var _started as Number = 0;
     private var _cancelled as Boolean = false;
     private var _finished as Boolean = false;
@@ -103,8 +103,8 @@ class CommandRunner {
     }
 
     function schedule() as Void {
-        _timer = new Timer.Timer();
-        (_timer as Timer.Timer).start(method(:poll), POLL_MS, false);
+        _timer = new Later();
+        (_timer as Later).start(method(:poll), POLL_MS, false);
     }
 
     function poll() as Void {
@@ -173,8 +173,8 @@ class CommandRunner {
         _view.setStep(ok ? ProgressView.STEP_DONE : ProgressView.STEP_FAILED, msg);
         Commands.vibe(ok);
         if (ok) {
-            _timer = new Timer.Timer();
-            (_timer as Timer.Timer).start(method(:close), 1200, false);
+            _timer = new Later();
+            (_timer as Later).start(method(:close), 1200, false);
         }
     }
 
@@ -198,7 +198,7 @@ class CommandRunner {
 
     private function stopTimer() as Void {
         if (_timer != null) {
-            (_timer as Timer.Timer).stop();
+            (_timer as Later).stop();
             _timer = null;
         }
     }
@@ -221,7 +221,7 @@ class ProgressView extends WatchUi.View {
     private var _hint as String or Null = null;   // failure: what to do about it
     private var _phoneIcon as Boolean = false;    // failure caused by the phone link
     private var _angle as Number = 0;
-    private var _spin as Timer.Timer or Null = null;
+    private var _spin as Later or Null = null;
 
     function initialize(title as String) {
         View.initialize();
@@ -230,8 +230,8 @@ class ProgressView extends WatchUi.View {
 
     function onShow() as Void {
         if (_step < STEP_DONE && _spin == null) {
-            _spin = new Timer.Timer();
-            (_spin as Timer.Timer).start(method(:spinTick), 120, true);
+            _spin = new Later();
+            (_spin as Later).start(method(:spinTick), 120, true);
         }
     }
 
@@ -246,7 +246,7 @@ class ProgressView extends WatchUi.View {
 
     function stopSpinner() as Void {
         if (_spin != null) {
-            (_spin as Timer.Timer).stop();
+            (_spin as Later).stop();
             _spin = null;
         }
     }

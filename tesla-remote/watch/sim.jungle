@@ -1,5 +1,7 @@
 # Simulator build: same app, but settings preset for the local pretend-car
-# server (`make -C ../server local`): http://127.0.0.1:8080, pairing code 123456.
+# server (`make -C ../server local`): http://127.0.0.1:8080, pairing code 123456,
+# and source-sim/ (a pretend car for the Bluetooth key) instead of source-real/
+# (real Bluetooth). The watch build (monkey.jungle) never includes source-sim/.
 project.manifest = manifest.xml
-base.sourcePath = source;test
+base.sourcePath = source;source-sim;test
 base.resourcePath = resources/strings;resources/drawables;resources/settings;resources-sim/properties

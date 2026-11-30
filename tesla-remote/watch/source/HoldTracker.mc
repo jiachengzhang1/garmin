@@ -7,7 +7,7 @@ import Toybox.WatchUi;
 class HoldTracker {
 
     var progress as Float = 0.0;
-    private var _timer as Timer.Timer or Null = null;
+    private var _timer as Later or Null = null;
     private var _onDone as Method() as Void;
 
     function initialize(onDone as Method() as Void) {
@@ -21,8 +21,8 @@ class HoldTracker {
     function begin() as Void {
         stop();
         progress = 0.0;
-        _timer = new Timer.Timer();
-        (_timer as Timer.Timer).start(method(:tick), 50, true);
+        _timer = new Later();
+        (_timer as Later).start(method(:tick), 50, true);
     }
 
     // Returns true if the hold completed.
@@ -48,7 +48,7 @@ class HoldTracker {
 
     function stop() as Void {
         if (_timer != null) {
-            (_timer as Timer.Timer).stop();
+            (_timer as Later).stop();
             _timer = null;
         }
     }

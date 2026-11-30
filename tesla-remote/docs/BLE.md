@@ -46,7 +46,9 @@ What happens when you open the app without the phone:
 | `Car not in BT range` | Walk closer; pressing the button tries again |
 | You want the other action anyway | **DOWN**: the list starts with **Lock · Bluetooth** and **Unlock · Bluetooth** |
 | `Car not found. Get closer.` | Walk to within a few metres; Bluetooth range is short |
-| `Car doesn't know this watch. Set up again.` | The key was removed from the car: repeat setup |
+| `Key not on the car` | The key was removed from the car: repeat setup |
+| `Not your car` | A different car answered (or your car's key module was replaced): if it's really your car, repeat setup in the car |
+| Grey `Needs phone`, "Bluetooth key not set up" | No phone and no key yet: press the button to open *Bluetooth key → Set up* |
 
 Hold-to-unlock and *Unlock only on wrist* apply here too, and so does the server's `unlock` switch (the watch remembers it from the last status).
 
@@ -58,6 +60,18 @@ Hold-to-unlock and *Unlock only on wrist* apply here too, and so does the server
 Lost watch? Do **step 2** at once (the car screen, or with the Tesla app if it lists keys). That alone is enough.
 
 ---
+
+## Try it in the simulator (pretend car)
+
+The simulator build has a **pretend car** for the Bluetooth key, so every screen can be reviewed without a Tesla. It speaks the real protocol: it signs its handshake, checks each command (replays and tampering are refused) and encrypts its replies. The key card tap is pretended.
+
+1. Terminal 1: `make -C tesla-remote local`. Terminal 2: `make -C tesla-remote/watch sim`.
+2. With the phone "connected" (simulator *Settings → Connection Type → BLE → Connected*), open the app once (it learns the VIN).
+3. *Connection Type → BLE → Not Connected* → press the grey button → *Set up* → START → START.
+4. Home shows `Lock state from car (BT)` and `Hold to unlock · BT`. DOWN → *Lock · Bluetooth* → ✅ → the app closes.
+5. Back to *Connected* and reopen: the server log shows `ble_action` (the report).
+
+The pretend car lives in `watch/source-sim/`, which only `sim.jungle` includes. The watch build (`monkey.jungle`) uses `source-real/` instead, so a real watch can never talk to a pretend car.
 
 ## How it works (for the curious)
 
@@ -86,7 +100,7 @@ Tesla has no "unlock-only" key role. The watch's key is a normal **driver** key,
 | Risk | Defense |
 |---|---|
 | Someone nearby replays or changes a recorded Bluetooth message | Every command is encrypted and signed with a fresh session key and counter, and expires in 15 s. The car rejects replays. |
-| A fake "car" answers the watch | The watch checks the car's signature on the handshake. A fake car can't produce it, so the watch never sends a command to it (`Car reply failed check`). |
+| A fake "car" answers the watch | At setup (in the car, after the key card tap) the watch saves **your car's public key**. Afterwards, a handshake signed by any other key is refused (`Not your car`) before any command is sent. (A look-alike can sign a handshake with *its own* key, which is why the key is saved, not just the signature checked.) |
 | Someone adds their own key to the car through this app | Adding any key needs the physical key card tap **inside** the car and Confirm on the screen. |
 | The watch is lost or stolen | The finder must be within Bluetooth range of the car and pass the hold (and wrist) check. **Delete the key in the car** (*Controls → Locks*) as soon as you notice. PIN to Drive stops driving away. |
 | The private key is copied off the watch (e.g. from the app's storage) | Garmin offers apps no secure key storage. Mitigations: PIN to Drive; remove the key in the car if the watch is lost or serviced. |

@@ -2,6 +2,17 @@
 
 Version numbers follow MAJOR.MINOR.PATCH.
 
+## 0.6.1 — 2026-11-30 (not yet deployed)
+- No phone and no Bluetooth key: the line above the button says "Bluetooth key not set up", and
+  pressing the grey button opens *Bluetooth key → Set up*.
+- **Pretend car for the simulator** (`watch/source-sim/`, never in the watch build): speaks the real
+  protocol, so setup, lock-state read, lock/unlock, auto-close and the report can be reviewed.
+  Two new end-to-end tests run the watch's protocol code against it.
+- **Security fix:** the watch saves your car's public key at setup and refuses any other car's
+  handshake ("Not your car"). Before, a look-alike car could sign its own handshake and show "Done".
+- Fixed a "Too Many Timers" crash: all delays now share one system timer (`Later.mc`, tested).
+- Unit tests now build with the simulator build (so they include the pretend car).
+
 ## 0.6.0 — 2026-11-30 (not yet deployed)
 - **Clear "no phone" signs everywhere.** Bottom line ⌀ "No phone"; the line above shows how old the
   data is; phone-only features say "Needs phone" in the list and explain why when chosen; UP says

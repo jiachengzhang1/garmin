@@ -7,6 +7,8 @@
 # older SDKs) can't read them yet. This hands them short-lived credentials
 # for this one command only; nothing is written to disk.
 set -euo pipefail
+# Prefer the user-installed AWS CLI: an older one in /usr/local/bin has no `aws login`.
+export PATH="$HOME/.local/bin:$PATH"
 profile="${AWS_PROFILE:-garmin}"
 if ! creds="$(aws configure export-credentials --profile "$profile" --format env 2>/dev/null)"; then
   echo "Not signed in to AWS profile '$profile'. Run: aws login --profile $profile" >&2

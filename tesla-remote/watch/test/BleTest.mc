@@ -209,6 +209,7 @@ function bleStatusRequestAndLockState(logger as Logger) as Boolean {
 
 (:test)
 function bleLogKeepsLast20(logger as Logger) as Boolean {
+    var before = Application.Storage.getValue(BleLog.KEY); // put back afterwards
     Application.Storage.deleteValue(BleLog.KEY);
     Test.assert(BleLog.nextPayload() == null);
     for (var i = 0; i < 25; i++) {
@@ -219,6 +220,10 @@ function bleLogKeepsLast20(logger as Logger) as Boolean {
     Test.assert(p.find("ev=lock&at=") == 0); // oldest kept is #5 (odd → lock)
     BleLog.dropFirst();
     Test.assertEqual(BleLog.entries().size(), 19);
-    Application.Storage.deleteValue(BleLog.KEY);
+    if (before != null) {
+        Application.Storage.setValue(BleLog.KEY, before as Application.Storage.ValueType);
+    } else {
+        Application.Storage.deleteValue(BleLog.KEY);
+    }
     return true;
 }

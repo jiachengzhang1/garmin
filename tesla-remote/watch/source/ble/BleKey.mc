@@ -38,6 +38,22 @@ module BleKeyStore {
     function forget() as Void {
         TeslaKey.forget();
         Storage.deleteValue("bleReady");
+        clearCarPin();
+    }
+
+    // Your car's public key, saved by the setup check (done in the car).
+    function carPin() as ByteArray or Null {
+        var v = Storage.getValue("carPub");
+        return (v instanceof ByteArray) ? v : null;
+    }
+
+    function setCarPin(pub as ByteArray) as Void {
+        Storage.setValue("carPub", pub);
+    }
+
+    // Setup starts over (you're in the car with the key card): learn the key again.
+    function clearCarPin() as Void {
+        Storage.deleteValue("carPub");
     }
 }
 
@@ -52,7 +68,7 @@ class BleKey {
     const COMMAND_TTL_S = 15;   // a sent command is void after this
 
     private var _vin as String;
-    private var _link as TeslaBle;
+    private var _link as CarLink;
     private var _kp as Cryptography.KeyPair or Null = null;
     private var _pub as ByteArray = []b;
     private var _session as TeslaSession;
@@ -62,21 +78,21 @@ class BleKey {
     private var _connected as Boolean = false;
     private var _connecting as Boolean = false;
     private var _keepMs as Number = 0;
-    private var _idleTimer as Timer.Timer or Null = null;
+    private var _idleTimer as Later or Null = null;
 
     // The action in progress (null = none).
     private var _action as Symbol or Null = null;
     private var _phase as Symbol = :none;
     private var _onStep as BleStep or Null = null;
     private var _onDone as BleDone or Null = null;
-    private var _timer as Timer.Timer or Null = null;
+    private var _timer as Later or Null = null;
     // One action may wait behind a :status read (e.g. you press Unlock while it reads).
     private var _next as Array or Null = null;
 
     function initialize(vin as String) {
         _vin = vin;
         _session = new TeslaSession(vin);
-        _link = new TeslaBle(method(:onReady), method(:onMessage), method(:onLinkError));
+        _link = newCarLink(method(:onReady), method(:onMessage), method(:onLinkError));
     }
 
     function vin() as String {
@@ -162,6 +178,7 @@ class BleKey {
             _link.send(TeslaProto.statusRequest(_routing, _uuid));
         } else {
             _phase = :handshake;
+            _session.pinnedCar = BleKeyStore.carPin();
             _link.send(TeslaProto.sessionRequest(_pub, _routing, _uuid));
         }
     }
@@ -211,6 +228,9 @@ class BleKey {
                 }
                 finish(false, err as String);
                 return;
+            }
+            if (BleKeyStore.carPin() == null) {
+                BleKeyStore.setCarPin(_session.carPublic); // first good handshake (setup, in the car)
             }
             if (_action == :check) {
                 BleKeyStore.setReady(true);
@@ -267,8 +287,8 @@ class BleKey {
         if (!ok || _keepMs <= 0) {
             close();
         } else if (_connected) {
-            _idleTimer = new Timer.Timer();
-            (_idleTimer as Timer.Timer).start(method(:onIdle), _keepMs, false);
+            _idleTimer = new Later();
+            (_idleTimer as Later).start(method(:onIdle), _keepMs, false);
         }
         done.invoke(ok, code);
         if (next != null) {
@@ -286,20 +306,20 @@ class BleKey {
 
     private function startTimer(ms as Number) as Void {
         stopTimer();
-        _timer = new Timer.Timer();
-        (_timer as Timer.Timer).start(method(:onTimeout), ms, false);
+        _timer = new Later();
+        (_timer as Later).start(method(:onTimeout), ms, false);
     }
 
     private function stopTimer() as Void {
         if (_timer != null) {
-            (_timer as Timer.Timer).stop();
+            (_timer as Later).stop();
             _timer = null;
         }
     }
 
     private function stopIdle() as Void {
         if (_idleTimer != null) {
-            (_idleTimer as Timer.Timer).stop();
+            (_idleTimer as Later).stop();
             _idleTimer = null;
         }
     }

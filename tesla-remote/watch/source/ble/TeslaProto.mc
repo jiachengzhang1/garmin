@@ -147,6 +147,10 @@ class TeslaSession {
     var carPublic as ByteArray = []b;
     var lastRequestTag as ByteArray = []b;
     var notPaired as Boolean = false; // car says this key isn't on its list
+    // The car's public key saved at setup (in the car). Once set, a handshake
+    // from any other key is refused: a look-alike "car" can sign its own
+    // handshake, but not with YOUR car's key.
+    var pinnedCar as ByteArray or Null = null;
 
     function initialize(vin as String) {
         self.vin = Bytes.ascii(vin);
@@ -197,6 +201,9 @@ class TeslaSession {
         meta.addAll(encodedInfo);
         if (!Bytes.equal(TeslaProto.hmac(infoKey, meta), tag)) {
             return "bad_signature";
+        }
+        if (pinnedCar != null && !Bytes.equal(pinnedCar as ByteArray, pub)) {
+            return "wrong_car";
         }
         key = k;
         carPublic = pub;

@@ -119,13 +119,16 @@
     <string id="BtStartHint">START to begin</string>
     <string id="BtTapCard">Tap key card on the console, then Confirm on the car screen.</string>
     <string id="BtTapHint">Then press START</string>
-    <string id="BtAllSet">Lock/unlock now works without phone.</string>
+    <string id="BtAllSet">Works without your phone now. Never leave the phone in the car.</string>
+    <string id="BtDoneHint">BACK to finish</string>
     <string id="BtNotAddedYet">Not added yet. START to try again.</string>
     <string id="BtErrNotFound">Car not found. Get closer.</string>
-    <string id="BtErrNotPaired">Car doesn't know this watch. Set up again.</string>
+    <string id="BtErrNotPaired">Key not on the car</string>
     <string id="BtErrNoVin">Open the app once with your phone nearby.</string>
     <string id="BtErrCheck">Car reply failed check</string>
     <string id="BtErrLink">Bluetooth problem</string>
+    <string id="BtErrWrongCar">Not your car</string>
+    <string id="HintBtWrongCar">Key changed? Set up again in the car.</string>
     <string id="HintBtNotFound">Get within a few metres, retry.</string>
     <string id="HintBtNotPaired">In the car: Bluetooth key › Set up.</string>
     <string id="HintBtNoVin">Open the app once near your phone.</string>
@@ -158,6 +161,7 @@
     <!-- No phone: what still works -->
     <string id="LastData">Last data $1$</string>
     <string id="LastDataNow">Last data just now</string>
+    <string id="BtNotReadyLine">Bluetooth key not set up</string>
     <string id="PhoneBack">Phone connected</string>
     <string id="BtStateChecking">Checking car over BT…</string>
     <string id="BtStateLive">Lock state from car (BT)</string>

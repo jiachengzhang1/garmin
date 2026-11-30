@@ -25,11 +25,12 @@ build:
 sim-start:
 	@pgrep -qf "ConnectIQ.app/Contents/MacOS" || { open "$(SDK)/bin/ConnectIQ.app"; sleep 6; }
 
-# Unit tests run inside the simulator. The runner's exit code is unreliable,
-# so pass/fail is read from its summary line.
+# Unit tests run inside the simulator, with the simulator build (so the
+# pretend car can be tested too). The runner's exit code is unreliable, so
+# pass/fail is read from its summary line.
 test: sim-start
 	@mkdir -p bin
-	"$(MONKEYC)" -f monkey.jungle -d $(DEVICE) -o bin/test.prg -y $(KEY) -l 3 --unit-test
+	"$(MONKEYC)" -f sim.jungle -d $(DEVICE) -o bin/test.prg -y $(KEY) -l 3 --unit-test
 	@out="$$("$(MONKEYDO)" bin/test.prg $(DEVICE) -t 2>&1)"; echo "$$out" | sed -n '/^RESULTS/,$$p'; \
 	echo "$$out" | grep -q "^PASSED (" || { echo "Watch unit tests FAILED"; exit 1; }
 

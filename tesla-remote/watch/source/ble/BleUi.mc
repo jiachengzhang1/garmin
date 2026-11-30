@@ -50,6 +50,8 @@ module BleUi {
             id = Rez.Strings.HintBtNotPaired;
         } else if (code.equals("no_vin")) {
             id = Rez.Strings.HintBtNoVin;
+        } else if (code.equals("wrong_car")) {
+            id = Rez.Strings.HintBtWrongCar;
         } else if (code.equals("rejected") || code.equals("fault7")) {
             id = Rez.Strings.HintRefused;
         } else if (code.equals("fault1")) {
@@ -70,6 +72,8 @@ module BleUi {
             id = Rez.Strings.BtErrNotPaired;
         } else if (code.equals("no_vin")) {
             id = Rez.Strings.BtErrNoVin;
+        } else if (code.equals("wrong_car")) {
+            id = Rez.Strings.BtErrWrongCar;
         } else if (code.equals("rejected") || code.equals("fault7")) {
             id = Rez.Strings.ErrFailed;
         } else if (code.equals("fault1")) {
@@ -184,7 +188,7 @@ class BleRunner {
     private var _action as Symbol;
     private var _view as ProgressView;
     private var _key as BleKey or Null = null;
-    private var _timer as Timer.Timer or Null = null;
+    private var _timer as Later or Null = null;
     private var _cancelled as Boolean = false;
 
     function initialize(action as Symbol, view as ProgressView) {
@@ -224,8 +228,8 @@ class BleRunner {
         Commands.vibe(ok);
         if (ok) {
             // Done: you're about to drive or run, so close the app (saves battery).
-            _timer = new Timer.Timer();
-            (_timer as Timer.Timer).start(method(:close), 1500, false);
+            _timer = new Later();
+            (_timer as Later).start(method(:close), 1500, false);
         }
     }
 
@@ -241,7 +245,7 @@ class BleRunner {
     function cancel() as Void {
         _cancelled = true;
         if (_timer != null) {
-            (_timer as Timer.Timer).stop();
+            (_timer as Later).stop();
             _timer = null;
         }
         if (_key != null) {
@@ -303,6 +307,9 @@ class BleSetupView extends WatchUi.View {
         _note = BleUi.str(Rez.Strings.BtFinding);
         WatchUi.requestUpdate();
         _key = k; // set first: onDone can come back at once (e.g. "busy")
+        if (!_nextIsCheck) {
+            BleKeyStore.clearCarPin(); // in the car with the key card: learn the car's key afresh
+        }
         (k as BleKey).run(_nextIsCheck ? :check : :addKey, method(:onStep), method(:onDone), 0);
     }
 
@@ -370,7 +377,7 @@ class BleSetupView extends WatchUi.View {
         } else if (state == READY) {
             Draw.checkMark(dc, cx, (h * 0.4).toNumber(), 34);
             body = BleUi.str(Rez.Strings.BtAllSet);
-            hint = BleUi.str(Rez.Strings.BtNoPhoneInCar);
+            hint = BleUi.str(Rez.Strings.BtDoneHint);
         } else {
             Draw.cross(dc, cx, (h * 0.33).toNumber(), 24);
             body = _note;
