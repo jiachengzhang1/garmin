@@ -11,3 +11,6 @@ features = "lock,climate,charging,sentry"
 
 # North America / Asia-Pacific: na. Europe / Middle East / Africa: eu.
 # fleet_base_url = "https://fleet-api.prd.eu.vn.cloud.tesla.com"
+
+# Optional: full host of the key page if Tesla refuses key.<domain>, e.g. "carkey.<account>.workers.dev".
+# key_domain = ""

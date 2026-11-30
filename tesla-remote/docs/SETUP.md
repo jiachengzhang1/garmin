@@ -121,9 +121,12 @@ Tesla reads your car key's **public** half from a web page. Its dashboard refuse
    ```
 
 2. **Cloudflare → Workers & Pages → Create → Pages → Upload assets.**
-   - Project name: anything without "tesla", e.g. `carkey`
+   - Project name: anything without "tesla" or Tesla product words, e.g. `carkey`
    - Upload `dist/keypage.zip` → **Deploy**
    - Then **Custom domains → Set up a custom domain →** `key.<your domain>` → Activate. Cloudflare adds the DNS record itself.
+     (On a Worker-type project: *Settings → Domains & Routes → Add → Custom domain*.)
+
+   > **Does your domain contain "tesla" or a Tesla product word like "cyber"** (e.g. <domain>)? Tesla's dashboard rejects those. Skip the custom domain and use the project's own address (`carkey.<account>.workers.dev` or `….pages.dev`) everywhere below, and set `key_domain = "carkey.<account>.workers.dev"` in `infra/terraform.tfvars`.
 
 3. Check (a minute or two after activating):
 
@@ -142,7 +145,11 @@ Tesla reads your car key's **public** half from a web page. Its dashboard refuse
    - **Billing:** add a payment method. Tesla gives a **$10/month credit**; normal personal use stays under it.
    - Note the **Client ID** (not secret) and the **Client Secret** (secret: you'll type it once in step 3).
 
-   Still *"Domain is not valid"*? Wait 5 minutes and retry (Tesla may cache a failed check). If it keeps failing, ask Fleet API support to allow your domain.
+   Still *"Domain is not valid"*?
+   - No slash at the end: `https://key.<your domain>`, not `…com/`.
+   - Wait 5 minutes and retry (Tesla may cache a failed check).
+   - Use the project's own Cloudflare address instead (shown on the project page, e.g. `https://carkey.<account>.workers.dev` or `….pages.dev`); Tesla accepted that when it refused `key.<domain>` (likely the word "cyber"). Then set `key_domain = "carkey.<account>.workers.dev"` in `infra/terraform.tfvars` (no `https://`, no slash).
+   - Last resort: ask Fleet API support to allow your domain.
 
 5. Put the Client ID in `infra/terraform.tfvars` (replace `"pending"`), then:
 
@@ -171,10 +178,10 @@ rm server/private-key.pem
 ## 4. Connect Tesla
 
 ```bash
-make admin ARGS=register     # tells Tesla about key.<your domain>
+make admin ARGS=register     # tells Tesla about your key page (key.<your domain> or key_domain)
 ```
 
-On your **phone**, open `https://tesla.com/_ak/key.<your domain>`. The Tesla app asks you to approve the key. Do it **near the car**. The key then shows in the car under *Controls → Locks* (named after `key.<your domain>`).
+On your **phone**, open the `https://tesla.com/_ak/…` link that `register` prints. The Tesla app asks you to approve the key. Do it **near the car**. The key then shows in the car under *Controls → Locks* (named after your key page's address).
 
 ```bash
 make admin ARGS=login                    # browser opens; sign in to Tesla

@@ -19,6 +19,16 @@ variable "app_subdomain" {
   default     = "car"
 }
 
+variable "key_domain" {
+  description = "Full host of the key page if it isn't key_subdomain.domain, e.g. carkey.<account>.workers.dev (Tesla's dashboard accepted that when it refused the custom domain). Empty = key_subdomain.domain."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.key_domain == "" || can(regex("^[a-z0-9.-]+$", var.key_domain))
+    error_message = "key_domain is a bare host name, like carkey.example.workers.dev (no https://, no slash)."
+  }
+}
+
 variable "key_subdomain" {
   description = "Subdomain Tesla reads the car key's PUBLIC half from (Cloudflare Pages, see docs/SETUP.md step 2b). Tesla's dashboard rejects AWS (Amazon) certificates, so this lives apart from the API."
   type        = string

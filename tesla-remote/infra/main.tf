@@ -5,7 +5,7 @@ locals {
   name       = "tesla-remote"
   account_id = data.aws_caller_identity.me.account_id
   app_domain = "${var.app_subdomain}.${var.domain}"
-  key_domain = "${var.key_subdomain}.${var.domain}" # Tesla's "Allowed origin" and partner domain
+  key_domain = var.key_domain != "" ? var.key_domain : "${var.key_subdomain}.${var.domain}" # Tesla's "Allowed origin" and partner domain
   public_key = fileexists(var.public_key_path) ? file(var.public_key_path) : ""
 }
 
