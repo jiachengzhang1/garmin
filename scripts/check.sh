@@ -11,8 +11,11 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-# Tools installed with `go install` (e.g. tflint) live here.
+# Tools installed with `go install` (tflint) or `uv tool install` (checkov)
+# live here. ~/.local/bin goes first so the pinned checkov (same as CI) wins
+# over Homebrew's, which silently skips some rules.
 [[ -d "$HOME/go/bin" ]] && PATH="$PATH:$HOME/go/bin"
+[[ -d "$HOME/.local/bin" ]] && PATH="$HOME/.local/bin:$PATH"
 cd "$ROOT"
 
 failed=()
@@ -28,7 +31,15 @@ run() { # run <label> <command...>
     echo "ok"
   else
     echo "FAILED"
-    echo "$out" | sed 's/^/      /' | tail -40
+    local n
+    n=$(printf '%s\n' "$out" | wc -l)
+    if (( n > 50 )); then
+      printf '%s\n' "$out" | head -20 | sed 's/^/      /'
+      echo "      … ($((n - 40)) lines hidden) …"
+      printf '%s\n' "$out" | tail -20 | sed 's/^/      /'
+    else
+      printf '%s\n' "$out" | sed 's/^/      /'
+    fi
     failed+=("$CURRENT: $label")
   fi
 }
@@ -72,7 +83,7 @@ stage_tesla_server() {
   else
     skipped+=("golangci-lint not installed")
   fi
-  run "govulncheck (known vulnerabilities)" bash -c "cd $s && go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./..."
+  run "govulncheck (known vulnerabilities)" bash -c "cd $s && for i in 1 2; do out=\$(go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./... 2>&1) && { echo \"\$out\"; exit 0; }; echo \"\$out\" | grep -q 'Vulnerability #' && { echo \"\$out\"; exit 1; }; echo 'govulncheck crashed (not a finding); retrying once' >&2; sleep 5; done; echo \"\$out\"; exit 1"
   run "build Lambda zips" make -s -C $s build
 }
 

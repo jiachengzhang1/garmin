@@ -22,3 +22,11 @@ skip-check:
   # can't be rotated by a Lambda (they're issued by Tesla / paired to the car);
   # rotate by hand (see SECURITY.md, "If I think it's hacked").
   - CKV2_AWS_57
+  # Route 53 zone for car.<domain>:
+  #  - DNSSEC signing needs a KMS key in us-east-1 (not allowed by the AWS
+  #    project's one-Region rule), costs $1/mo, and a DS record at Cloudflare.
+  #    Integrity is already protected end-to-end by HTTPS + signed requests.
+  #  - DNS query logging must go to us-east-1 CloudWatch Logs and has little
+  #    value for a single-user API.
+  - CKV2_AWS_38
+  - CKV2_AWS_39

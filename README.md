@@ -27,7 +27,9 @@ My Garmin watch apps, plus the small AWS pieces some of them need, in one repo.
 3. **Developer tools:**
 
    ```bash
-   brew install go golangci-lint gitleaks checkov pre-commit terraform
+   brew install go golangci-lint gitleaks pre-commit terraform
+   uv tool install checkov==3.4.11     # same version as CI (Homebrew's build skips some rules)
+   go install github.com/terraform-linters/tflint@v0.59.1
    ```
 
    Then the current AWS CLI (from AWS's official installer) and sign in:
