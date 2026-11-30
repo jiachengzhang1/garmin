@@ -1,0 +1,13 @@
+# Copy to terraform.tfvars (git-ignored) and fill in. None of these are secrets,
+# but the VIN and email are personal, so the real file stays out of Git.
+zone_name       = "example.com"
+app_subdomain   = "car"
+tesla_client_id = "your-client-id-from-developer.tesla.com"
+tesla_vin       = "5YJ3E1EA0PF000000"
+alert_email     = "you@example.com"
+
+# Unlock stays OFF until the security review (SECURITY.md) passes.
+features = "lock,climate,charging,sentry"
+
+# North America / Asia-Pacific: na. Europe / Middle East / Africa: eu.
+# fleet_base_url = "https://fleet-api.prd.eu.vn.cloud.tesla.com"

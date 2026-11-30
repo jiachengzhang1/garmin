@@ -1,0 +1,104 @@
+<strings>
+    <string id="AppName">Tesla Remote</string>
+
+    <!-- Home -->
+    <string id="Locked">Locked</string>
+    <string id="Unlocked">Unlocked</string>
+    <string id="HoldToUnlock">Hold START to unlock</string>
+    <string id="TouchHoldToUnlock">Touch and hold to unlock</string>
+    <string id="PressToUnlock">START to unlock</string>
+    <string id="PressToLock">START to lock</string>
+    <string id="KeepHolding">Keep holding…</string>
+    <string id="UpdatedAgo">Updated $1$ ago</string>
+    <string id="JustNow">Updated just now</string>
+    <string id="NoData">No status yet</string>
+    <string id="Loading">Checking car…</string>
+    <string id="CachedHint">Saved status. UP = refresh</string>
+    <string id="InsideOutside">In $1$ · Out $2$</string>
+    <string id="ClimateOn">Climate on $1$</string>
+    <string id="Charging">Charging</string>
+    <string id="Sentry">Sentry</string>
+    <string id="OffWrist">Put the watch on to unlock</string>
+
+    <!-- Menus -->
+    <string id="Actions">Actions</string>
+    <string id="Climate">Climate</string>
+    <string id="ChargingMenu">Charging</string>
+    <string id="SentryMode">Sentry Mode</string>
+    <string id="RefreshLive">Refresh from car</string>
+    <string id="RefreshSub">Wakes the car</string>
+    <string id="WatchSettings">Settings</string>
+    <string id="WarmUp">Warm up</string>
+    <string id="WarmUpSub">$1$ + heat</string>
+    <string id="Defrost">Defrost</string>
+    <string id="DefrostSub">Max defrost</string>
+    <string id="CoolDown">Cool down</string>
+    <string id="ClimateToggle">Climate</string>
+    <string id="Temperature">Temperature</string>
+    <string id="DriverSeat">Driver seat heat</string>
+    <string id="PassengerSeat">Passenger seat heat</string>
+    <string id="WheelHeat">Steering wheel heat</string>
+    <string id="ChargePort">Charge port</string>
+    <string id="ChargeToggle">Charging</string>
+    <string id="ChargeLimit">Charge limit</string>
+    <string id="Open">Open</string>
+    <string id="Closed">Closed</string>
+    <string id="On">On</string>
+    <string id="Off">Off</string>
+    <string id="LevelOff">Off</string>
+    <string id="LevelLow">Low</string>
+    <string id="LevelMed">Medium</string>
+    <string id="LevelHigh">High</string>
+    <string id="ShowClimate">Show Climate</string>
+    <string id="ShowCharging">Show Charging</string>
+    <string id="ShowSentry">Show Sentry</string>
+    <string id="HoldUnlockSetting">Hold to unlock</string>
+    <string id="WristSetting">Unlock only on wrist</string>
+    <string id="AdjustHint">UP/DOWN to change, START to set</string>
+    <string id="HoldToOpenPort">Hold START to open port</string>
+
+    <!-- Progress -->
+    <string id="Sending">Sending…</string>
+    <string id="Waking">Waking car…</string>
+    <string id="WakingSub">Can take up to a minute</string>
+    <string id="Talking">Talking to car…</string>
+    <string id="Done">Done</string>
+    <string id="BackStillRuns">BACK: stop watching (it still runs)</string>
+
+    <!-- Pairing -->
+    <string id="Pairing">Pairing…</string>
+    <string id="Paired">Paired!</string>
+    <string id="SetupTitle">Set up</string>
+    <string id="SetupBody">On your phone: Garmin Connect → this app → Settings. Enter Server URL and the 6-digit pairing code.</string>
+
+    <!-- Errors, in plain words -->
+    <string id="ErrNoPhone">Can't reach your phone</string>
+    <string id="ErrTimeout">No answer. Check phone signal.</string>
+    <string id="ErrRePair">Watch needs re-pairing. See setup steps.</string>
+    <string id="ErrClock">Watch clock is off. Sync with phone.</string>
+    <string id="ErrDisabled">This feature is turned off</string>
+    <string id="ErrRateLimited">Too many commands. Wait a bit.</string>
+    <string id="ErrServer">Server problem. Try again.</string>
+    <string id="ErrAsleep">Car didn't wake up. Weak signal?</string>
+    <string id="ErrKeyMissing">Car key missing. Re-add it in the Tesla app.</string>
+    <string id="ErrTeslaAuth">Tesla login expired. Run admin login.</string>
+    <string id="ErrMaybe">Not sure it worked. Check status.</string>
+    <string id="ErrFailed">Car didn't do it. Try again.</string>
+    <string id="ErrBadCode">Wrong pairing code</string>
+    <string id="ErrPairLocked">Too many tries. Make a new code.</string>
+    <string id="ErrNoPairing">Code expired. Make a new code.</string>
+    <string id="ErrNoServer">Set Server URL (https://…) in app settings</string>
+    <string id="ErrGaveUp">Still running. Check again soon.</string>
+    <string id="ErrUnknown">Something went wrong</string>
+    <string id="ErrExpired">Too slow to reach car. Nothing was done.</string>
+
+    <!-- Glance -->
+    <string id="GlanceNoData">Open to set up</string>
+
+    <!-- Settings labels (Garmin Connect app) -->
+    <string id="SetServerUrl">Server URL</string>
+    <string id="SetPairCode">Pairing code (from admin pair)</string>
+    <string id="SetTemp">Preferred temperature (°C)</string>
+    <string id="SetWarmSeat">Warm up: heat driver seat</string>
+    <string id="SetWarmWheel">Warm up: heat steering wheel</string>
+</strings>

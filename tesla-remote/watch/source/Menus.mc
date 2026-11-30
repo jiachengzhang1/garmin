@@ -1,0 +1,190 @@
+import Toybox.Application;
+import Toybox.Lang;
+import Toybox.WatchUi;
+
+// Lists built fresh each time from the saved status and the enabled features.
+module Menus {
+
+    function str(id as ResourceId) as String {
+        return WatchUi.loadResource(id) as String;
+    }
+
+    function onOff(b as Boolean or Null) as String {
+        return str(b == true ? Rez.Strings.On : Rez.Strings.Off);
+    }
+
+    function openActions() as Void {
+        var st = Cache.load();
+        var m = new WatchUi.Menu2({ :title => str(Rez.Strings.Actions) });
+        if (Settings.showClimate()) {
+            m.addItem(new WatchUi.MenuItem(str(Rez.Strings.Climate), onOff(Cache.bool(st, "cl")), :climate, null));
+        }
+        if (Settings.showCharging()) {
+            m.addItem(new WatchUi.MenuItem(str(Rez.Strings.ChargingMenu), chargeSub(st), :charging, null));
+        }
+        if (Settings.showSentry()) {
+            m.addItem(new WatchUi.ToggleMenuItem(str(Rez.Strings.SentryMode), null, :sentry, Cache.bool(st, "sen") == true, null));
+        }
+        m.addItem(new WatchUi.MenuItem(str(Rez.Strings.RefreshLive), str(Rez.Strings.RefreshSub), :refresh, null));
+        m.addItem(new WatchUi.MenuItem(str(Rez.Strings.WatchSettings), null, :settings, null));
+        WatchUi.pushView(m, new ActionsDelegate(), WatchUi.SLIDE_UP);
+    }
+
+    function chargeSub(st as Dictionary or Null) as String {
+        var lim = Cache.num(st, "lim");
+        var chg = (st != null && st["chg"] instanceof String) ? st["chg"] as String : "";
+        return chg + (lim != null ? (chg.length() > 0 ? " · " : "") + lim.toString() + "%" : "");
+    }
+
+    function openClimate() as Void {
+        var st = Cache.load();
+        var t = Settings.tempC();
+        var m = new WatchUi.Menu2({ :title => str(Rez.Strings.Climate) });
+        m.addItem(new WatchUi.MenuItem(str(Rez.Strings.WarmUp), Lang.format(str(Rez.Strings.WarmUpSub), [Fmt.setTemp(t)]), :warm, null));
+        m.addItem(new WatchUi.MenuItem(str(Rez.Strings.Defrost), Cache.bool(st, "def") == true ? str(Rez.Strings.On) : str(Rez.Strings.DefrostSub), :defrost, null));
+        m.addItem(new WatchUi.MenuItem(str(Rez.Strings.CoolDown), Fmt.setTemp(t), :cool, null));
+        m.addItem(new WatchUi.ToggleMenuItem(str(Rez.Strings.ClimateToggle), null, :climate, Cache.bool(st, "cl") == true, null));
+        m.addItem(new WatchUi.MenuItem(str(Rez.Strings.Temperature), Fmt.setTemp(t), :temp, null));
+        m.addItem(new WatchUi.MenuItem(str(Rez.Strings.DriverSeat), Fmt.seatLevel(Cache.num(st, "shd")), :seatD, null));
+        m.addItem(new WatchUi.MenuItem(str(Rez.Strings.PassengerSeat), Fmt.seatLevel(Cache.num(st, "shp")), :seatP, null));
+        m.addItem(new WatchUi.ToggleMenuItem(str(Rez.Strings.WheelHeat), null, :wheel, Cache.bool(st, "wh") == true, null));
+        WatchUi.pushView(m, new ClimateDelegate(), WatchUi.SLIDE_LEFT);
+    }
+
+    function openCharging() as Void {
+        var st = Cache.load();
+        var m = new WatchUi.Menu2({ :title => str(Rez.Strings.ChargingMenu) });
+        var portOpen = Cache.bool(st, "port") == true;
+        m.addItem(new WatchUi.ToggleMenuItem(str(Rez.Strings.ChargePort), { :enabled => str(Rez.Strings.Open), :disabled => str(Rez.Strings.Closed) }, :port, portOpen, null));
+        var chg = (st != null && st["chg"] instanceof String) ? st["chg"] as String : "";
+        m.addItem(new WatchUi.ToggleMenuItem(str(Rez.Strings.ChargeToggle), chg.length() > 0 ? chg : null, :charge, chg.equals("Charging"), null));
+        var lim = Cache.num(st, "lim");
+        m.addItem(new WatchUi.MenuItem(str(Rez.Strings.ChargeLimit), lim != null ? lim.toString() + "%" : "--", :limit, null));
+        WatchUi.pushView(m, new ChargeDelegate(), WatchUi.SLIDE_LEFT);
+    }
+
+    function openSeat(seat as String) as Void {
+        var m = new WatchUi.Menu2({ :title => str(seat.equals("d") ? Rez.Strings.DriverSeat : Rez.Strings.PassengerSeat) });
+        for (var l = 0; l <= 3; l++) {
+            m.addItem(new WatchUi.MenuItem(Fmt.seatLevel(l), null, l, null));
+        }
+        WatchUi.pushView(m, new SeatDelegate(seat), WatchUi.SLIDE_LEFT);
+    }
+
+    // On-watch copies of the "show" switches (same values as in Garmin Connect).
+    // Safety settings (hold to unlock, on-wrist check) are deliberately NOT here:
+    // they can only be changed from your phone, not from a borrowed watch.
+    function openSettings() as Void {
+        var m = new WatchUi.Menu2({ :title => str(Rez.Strings.WatchSettings) });
+        m.addItem(new WatchUi.ToggleMenuItem(str(Rez.Strings.ShowClimate), null, "showClimate", Settings.flag("showClimate", true), null));
+        m.addItem(new WatchUi.ToggleMenuItem(str(Rez.Strings.ShowCharging), null, "showCharging", Settings.flag("showCharging", true), null));
+        m.addItem(new WatchUi.ToggleMenuItem(str(Rez.Strings.ShowSentry), null, "showSentry", Settings.flag("showSentry", true), null));
+        WatchUi.pushView(m, new SettingsDelegate(), WatchUi.SLIDE_LEFT);
+    }
+}
+
+class ActionsDelegate extends WatchUi.Menu2InputDelegate {
+    function initialize() {
+        Menu2InputDelegate.initialize();
+    }
+
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        var id = item.getId();
+        if (id == :climate) {
+            Menus.openClimate();
+        } else if (id == :charging) {
+            Menus.openCharging();
+        } else if (id == :sentry) {
+            var on = (item as WatchUi.ToggleMenuItem).isEnabled();
+            Commands.run(on ? "cmd=sentry_on" : "cmd=sentry_off", Menus.str(Rez.Strings.SentryMode));
+        } else if (id == :refresh) {
+            Commands.run("cmd=refresh", Menus.str(Rez.Strings.RefreshLive));
+        } else if (id == :settings) {
+            Menus.openSettings();
+        }
+    }
+}
+
+class ClimateDelegate extends WatchUi.Menu2InputDelegate {
+    function initialize() {
+        Menu2InputDelegate.initialize();
+    }
+
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        var id = item.getId();
+        var t = Settings.tempC().format("%.1f");
+        var title = item.getLabel();
+        if (id == :warm) {
+            Commands.run("cmd=preset_warm&t=" + t + "&s=" + (Settings.warmSeat() ? "1" : "0") + "&w=" + (Settings.warmWheel() ? "1" : "0"), title);
+        } else if (id == :defrost) {
+            Commands.run(Cache.bool(Cache.load(), "def") == true ? "cmd=defrost_off" : "cmd=defrost_on", title);
+        } else if (id == :cool) {
+            Commands.run("cmd=preset_cool&t=" + t, title);
+        } else if (id == :climate) {
+            Commands.run((item as WatchUi.ToggleMenuItem).isEnabled() ? "cmd=climate_on" : "cmd=climate_off", title);
+        } else if (id == :temp) {
+            var picker = new ValuePickerView(title, Settings.tempC(), 15.0, 28.0, 0.5, :temp);
+            WatchUi.pushView(picker, new ValuePickerDelegate(picker), WatchUi.SLIDE_LEFT);
+        } else if (id == :seatD) {
+            Menus.openSeat("d");
+        } else if (id == :seatP) {
+            Menus.openSeat("p");
+        } else if (id == :wheel) {
+            Commands.run("cmd=wheel_heat&on=" + ((item as WatchUi.ToggleMenuItem).isEnabled() ? "1" : "0"), title);
+        }
+    }
+}
+
+class SeatDelegate extends WatchUi.Menu2InputDelegate {
+    private var _seat as String;
+
+    function initialize(seat as String) {
+        Menu2InputDelegate.initialize();
+        _seat = seat;
+    }
+
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        var level = item.getId() as Number;
+        WatchUi.popView(WatchUi.SLIDE_RIGHT);
+        Commands.run("cmd=seat_heat&seat=" + _seat + "&level=" + level.toString(), item.getLabel());
+    }
+}
+
+class ChargeDelegate extends WatchUi.Menu2InputDelegate {
+    function initialize() {
+        Menu2InputDelegate.initialize();
+    }
+
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        var id = item.getId();
+        var title = item.getLabel();
+        if (id == :port) {
+            var toggle = item as WatchUi.ToggleMenuItem;
+            if (toggle.isEnabled()) {
+                // Opening the port is a "hold to confirm" action. Undo the
+                // toggle's own flip until the command actually runs.
+                toggle.setEnabled(false);
+                var v = new HoldConfirmView(Menus.str(Rez.Strings.HoldToOpenPort), "cmd=charge_port_open", title);
+                WatchUi.pushView(v, new HoldConfirmDelegate(v), WatchUi.SLIDE_LEFT);
+            } else {
+                Commands.run("cmd=charge_port_close", title);
+            }
+        } else if (id == :charge) {
+            Commands.run((item as WatchUi.ToggleMenuItem).isEnabled() ? "cmd=charge_start" : "cmd=charge_stop", title);
+        } else if (id == :limit) {
+            var lim = Cache.num(Cache.load(), "lim");
+            var picker = new ValuePickerView(title, lim != null ? lim.toFloat() : 80.0, 50.0, 100.0, 5.0, :limit);
+            WatchUi.pushView(picker, new ValuePickerDelegate(picker), WatchUi.SLIDE_LEFT);
+        }
+    }
+}
+
+class SettingsDelegate extends WatchUi.Menu2InputDelegate {
+    function initialize() {
+        Menu2InputDelegate.initialize();
+    }
+
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        Application.Properties.setValue(item.getId() as String, (item as WatchUi.ToggleMenuItem).isEnabled());
+    }
+}

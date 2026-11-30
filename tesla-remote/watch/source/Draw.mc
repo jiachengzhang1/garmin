@@ -1,0 +1,71 @@
+import Toybox.Graphics;
+import Toybox.Lang;
+
+// Small drawing helpers. Every state is shown as icon + word, never color alone.
+module Draw {
+
+    // Padlock: shackle open (shifted up) when unlocked.
+    function padlock(dc as Graphics.Dc, cx as Number, cy as Number, locked as Boolean, color as Graphics.ColorType) as Void {
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(4);
+        var lift = locked ? 0 : 7;
+        dc.drawArc(cx, cy - 6 - lift, 8, Graphics.ARC_COUNTER_CLOCKWISE, 0, 180);
+        dc.drawLine(cx - 8, cy - 6 - lift, cx - 8, cy - 2 - (locked ? 0 : lift));
+        dc.drawLine(cx + 8, cy - 6 - lift, cx + 8, cy - 2);
+        dc.fillRoundedRectangle(cx - 12, cy - 2, 24, 18, 4);
+        dc.setPenWidth(1);
+    }
+
+    function checkMark(dc as Graphics.Dc, cx as Number, cy as Number, size as Number) as Void {
+        dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(8);
+        dc.drawLine(cx - size, cy, cx - size / 3, cy + size * 2 / 3);
+        dc.drawLine(cx - size / 3, cy + size * 2 / 3, cx + size, cy - size * 2 / 3);
+        dc.setPenWidth(1);
+    }
+
+    function cross(dc as Graphics.Dc, cx as Number, cy as Number, size as Number) as Void {
+        dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(8);
+        dc.drawLine(cx - size, cy - size, cx + size, cy + size);
+        dc.drawLine(cx - size, cy + size, cx + size, cy - size);
+        dc.setPenWidth(1);
+    }
+
+    // Ring around the screen edge: track + filled part (0..1).
+    function ring(dc as Graphics.Dc, fraction as Float, color as Graphics.ColorType, width as Number) as Void {
+        var cx = dc.getWidth() / 2;
+        var cy = dc.getHeight() / 2;
+        var r = cx - width / 2 - 4;
+        dc.setPenWidth(width);
+        dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawCircle(cx, cy, r);
+        if (fraction > 0.0) {
+            var f = fraction > 1.0 ? 1.0 : fraction;
+            dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+            if (f >= 0.999) {
+                dc.drawCircle(cx, cy, r);
+            } else {
+                dc.drawArc(cx, cy, r, Graphics.ARC_CLOCKWISE, 90, 90 - (360.0 * f).toNumber());
+            }
+        }
+        dc.setPenWidth(1);
+    }
+
+    // Wrapped text in a box (for messages).
+    function wrapped(dc as Graphics.Dc, text as String, font as Graphics.FontType, cy as Number, width as Number, color as Graphics.ColorType) as Void {
+        var fitted = Graphics.fitTextToArea(text, font, width, dc.getHeight() / 3, true);
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(dc.getWidth() / 2, cy, font, fitted, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
+    function batteryColor(pct as Number) as Graphics.ColorType {
+        if (pct <= 20) {
+            return Graphics.COLOR_RED;
+        }
+        if (pct <= 40) {
+            return Graphics.COLOR_YELLOW;
+        }
+        return Graphics.COLOR_GREEN;
+    }
+}

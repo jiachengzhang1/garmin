@@ -1,0 +1,72 @@
+# Runs the SAME stages as `scripts/check.sh` on your Mac (local == CI).
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Leaked-secret scan (whole history)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  platform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - run: pip install --quiet checkov
+      - run: scripts/check.sh platform
+
+  tesla-server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: tesla-remote/server/go.mod
+          cache-dependency-path: tesla-remote/server/go.sum
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.15.0
+          install-only: true
+      - run: scripts/check.sh tesla-server
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lambda-zips
+          path: tesla-remote/server/dist/*.zip
+          retention-days: 7
+
+  tesla-infra:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - uses: terraform-linters/setup-tflint@v5
+      - run: pip install --quiet checkov
+      - run: scripts/check.sh tesla-infra
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # tflint plugin download
+
+  # The watch app needs Garmin's SDK, which requires a Garmin sign-in to
+  # download, so it is built and tested locally (scripts/check.sh tesla-watch).

@@ -1,0 +1,38 @@
+# --- Secrets and personal config: never commit ---
+*.pem
+*.der
+*.key
+.developer_key
+.env
+.env.*
+**/terraform.tfvars
+**/backend.hcl
+
+# --- Terraform working files and state (state lives in S3) ---
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+*.tfplan
+
+# --- Build output ---
+**/server/dist/
+**/server/admin
+**/watch/bin/
+**/watch/gen/
+**/watch/mir/
+*.prg
+*.iq
+
+# --- OS / editor ---
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+
+# --- Repo-wide additions ---
+.developer_key.pem
+**/infra/terraform.tfvars
+**/infra/backend.hcl
+platform/aws/backend.hcl
+platform/aws/**/terraform.tfvars
+platform/aws/bootstrap/terraform.tfstate*

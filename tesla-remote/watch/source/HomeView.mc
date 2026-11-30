@@ -1,0 +1,286 @@
+import Toybox.Activity;
+import Toybox.Graphics;
+import Toybox.Lang;
+import Toybox.System;
+import Toybox.WatchUi;
+
+// Home screen: battery ring, lock state, climate/charging/Sentry, temperatures,
+// how old the data is, and ONE big action that matches the car's state.
+//   START (or tap)  = Lock, or hold to Unlock
+//   UP              = refresh (cached, never wakes the car)
+//   DOWN / MENU     = more actions
+class HomeView extends WatchUi.View {
+
+    var loading as Boolean = false;
+    var message as String or Null = null;
+    var hold as HoldTracker;
+    private var _fetched as Boolean = false;
+
+    function initialize() {
+        View.initialize();
+        hold = new HoldTracker(method(:onHoldDone));
+    }
+
+    function onShow() as Void {
+        if (!_fetched) {
+            _fetched = true;
+            refresh();
+        }
+    }
+
+    function onHide() as Void {
+        hold.stop();
+    }
+
+    // Reads Tesla's cached copy via the server. Free of car wake-ups.
+    function refresh() as Void {
+        if (getApi().isBusy()) {
+            return;
+        }
+        loading = true;
+        message = null;
+        WatchUi.requestUpdate();
+        getApi().getStatus(method(:onStatus));
+    }
+
+    function onStatus(code as Number, data as Dictionary or Null) as Void {
+        loading = false;
+        if (code == 200 && data != null) {
+            if (data["st"] instanceof Dictionary) {
+                Cache.save(data["st"] as Dictionary);
+            }
+            if (data["f"] instanceof Array) {
+                Settings.saveServerFeatures(data["f"] as Array);
+            }
+        } else {
+            message = Errors.http(code, data);
+        }
+        WatchUi.requestUpdate();
+    }
+
+    function isLocked() as Boolean or Null {
+        return Cache.bool(Cache.load(), "lk");
+    }
+
+    // What the big action does right now.
+    function wantsUnlock() as Boolean {
+        return isLocked() == true;
+    }
+
+    function unlockNeedsHold() as Boolean {
+        return Settings.holdToUnlock();
+    }
+
+    // Safety checks before unlocking. Returns an error message or null.
+    function unlockBlocked() as String or Null {
+        if (!Settings.canUnlock()) {
+            return WatchUi.loadResource(Rez.Strings.ErrDisabled) as String;
+        }
+        if (Settings.wristCheck()) {
+            var info = Activity.getActivityInfo();
+            if (info == null || info.currentHeartRate == null) {
+                return WatchUi.loadResource(Rez.Strings.OffWrist) as String;
+            }
+        }
+        return null;
+    }
+
+    function doPrimary() as Void {
+        if (wantsUnlock()) {
+            var blocked = unlockBlocked();
+            if (blocked != null) {
+                message = blocked;
+                WatchUi.requestUpdate();
+                return;
+            }
+            Commands.run("cmd=unlock", WatchUi.loadResource(Rez.Strings.Unlocked) as String);
+        } else {
+            Commands.run("cmd=lock", WatchUi.loadResource(Rez.Strings.Locked) as String);
+        }
+    }
+
+    function onHoldDone() as Void {
+        doPrimary();
+    }
+
+    function onUpdate(dc as Graphics.Dc) as Void {
+        var w = dc.getWidth();
+        var h = dc.getHeight();
+        var cx = w / 2;
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
+        dc.clear();
+
+        var st = Cache.load();
+        var bat = Cache.num(st, "bat");
+        var locked = Cache.bool(st, "lk");
+
+        // Battery ring, or the hold-to-confirm ring while START is held.
+        if (hold.isHolding() || hold.progress > 0.0) {
+            Draw.ring(dc, hold.progress, Graphics.COLOR_ORANGE, 16);
+        } else {
+            Draw.ring(dc, bat != null ? bat.toFloat() / 100.0 : 0.0, bat != null ? Draw.batteryColor(bat) : Graphics.COLOR_DK_GRAY, 14);
+        }
+
+        // Phone banner: the app can't do anything without the phone.
+        if (!System.getDeviceSettings().phoneConnected) {
+            dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, h * 0.13, Graphics.FONT_XTINY, WatchUi.loadResource(Rez.Strings.ErrNoPhone) as String, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        }
+
+        // Lock state: icon + word.
+        if (locked != null) {
+            var c = locked ? Graphics.COLOR_GREEN : Graphics.COLOR_ORANGE;
+            var word = WatchUi.loadResource(locked ? Rez.Strings.Locked : Rez.Strings.Unlocked) as String;
+            var tw = dc.getTextWidthInPixels(word, Graphics.FONT_SMALL);
+            Draw.padlock(dc, cx - tw / 2 - 18, (h * 0.22).toNumber(), locked, c);
+            dc.setColor(c, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx + 12, h * 0.22, Graphics.FONT_SMALL, word, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        }
+
+        // Battery % and range.
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, h * 0.38, Graphics.FONT_NUMBER_MEDIUM, bat != null ? bat.toString() + "%" : "--", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, h * 0.49, Graphics.FONT_TINY, Fmt.distance(Cache.num(st, "rng")), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+
+        // What's running: climate / charging / Sentry.
+        var parts = [] as Array<String>;
+        if (Cache.bool(st, "cl") == true) {
+            parts.add(Lang.format(WatchUi.loadResource(Rez.Strings.ClimateOn) as String, [Fmt.setTemp(Cache.float(st, "tset") != null ? Cache.float(st, "tset") as Float : Settings.tempC())]));
+        }
+        var chg = (st != null && st["chg"] instanceof String) ? st["chg"] as String : "";
+        if (chg.equals("Charging")) {
+            parts.add(WatchUi.loadResource(Rez.Strings.Charging) as String);
+        }
+        if (Cache.bool(st, "sen") == true) {
+            parts.add(WatchUi.loadResource(Rez.Strings.Sentry) as String);
+        }
+        var y = h * 0.57;
+        if (parts.size() > 0) {
+            var line = parts[0];
+            for (var i = 1; i < parts.size(); i++) {
+                line += " · " + parts[i];
+            }
+            dc.setColor(Graphics.COLOR_BLUE, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, y, Graphics.FONT_XTINY, line, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        }
+        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, h * 0.64, Graphics.FONT_XTINY,
+            Lang.format(WatchUi.loadResource(Rez.Strings.InsideOutside) as String, [Fmt.temp(Cache.float(st, "tin")), Fmt.temp(Cache.float(st, "tout"))]),
+            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+
+        // The one big action.
+        var label;
+        if (hold.isHolding()) {
+            label = WatchUi.loadResource(Rez.Strings.KeepHolding) as String;
+        } else if (wantsUnlock()) {
+            label = WatchUi.loadResource(unlockNeedsHold() ? Rez.Strings.HoldToUnlock : Rez.Strings.PressToUnlock) as String;
+        } else {
+            label = WatchUi.loadResource(Rez.Strings.PressToLock) as String;
+        }
+        var bw = (w * 0.62).toNumber();
+        var bh = (h * 0.11).toNumber();
+        var by = (h * 0.72).toNumber();
+        dc.setColor(wantsUnlock() ? Graphics.COLOR_ORANGE : Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(cx - bw / 2, by, bw, bh, bh / 2);
+        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, by + bh / 2, Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+
+        // Bottom line: error, loading, or data age.
+        var bottom;
+        var bottomColor = Graphics.COLOR_LT_GRAY;
+        if (message != null) {
+            bottom = message as String;
+            bottomColor = Graphics.COLOR_RED;
+        } else if (loading) {
+            bottom = WatchUi.loadResource(Rez.Strings.Loading) as String;
+        } else {
+            bottom = Fmt.age(Cache.ageSeconds());
+        }
+        var fitted = Graphics.fitTextToArea(bottom, Graphics.FONT_XTINY, (w * 0.6).toNumber(), (h * 0.1).toNumber(), true);
+        dc.setColor(bottomColor, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, h * 0.89, Graphics.FONT_XTINY, fitted, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+}
+
+class HomeDelegate extends WatchUi.BehaviorDelegate {
+
+    private var _view as HomeView;
+    private var _enterHandled as Boolean = false;
+
+    function initialize(view as HomeView) {
+        BehaviorDelegate.initialize();
+        _view = view;
+    }
+
+    // START button: press-and-hold handling (buttons).
+    function onKeyPressed(evt as WatchUi.KeyEvent) as Boolean {
+        if (evt.getKey() != WatchUi.KEY_ENTER) {
+            return false;
+        }
+        _enterHandled = true;
+        if (_view.wantsUnlock() && _view.unlockNeedsHold()) {
+            if (_view.unlockBlocked() != null) {
+                _view.doPrimary(); // shows why
+                return true;
+            }
+            _view.hold.begin();
+            WatchUi.requestUpdate();
+        }
+        return true;
+    }
+
+    function onKeyReleased(evt as WatchUi.KeyEvent) as Boolean {
+        if (evt.getKey() != WatchUi.KEY_ENTER) {
+            return false;
+        }
+        if (_view.hold.isHolding()) {
+            if (!_view.hold.end()) {
+                _view.message = WatchUi.loadResource(Rez.Strings.HoldToUnlock) as String;
+                WatchUi.requestUpdate();
+            }
+        } else if (!(_view.wantsUnlock() && _view.unlockNeedsHold()) && _view.hold.progress == 0.0) {
+            _view.doPrimary();
+        }
+        _view.hold.progress = 0.0;
+        return true;
+    }
+
+    // Touch tap on the screen (also fired after START; ignored then).
+    function onSelect() as Boolean {
+        if (_enterHandled) {
+            _enterHandled = false;
+            return true;
+        }
+        if (_view.wantsUnlock() && _view.unlockNeedsHold()) {
+            _view.message = WatchUi.loadResource(Rez.Strings.TouchHoldToUnlock) as String;
+            WatchUi.requestUpdate();
+            return true;
+        }
+        _view.doPrimary();
+        return true;
+    }
+
+    // Touch and hold = confirmed unlock.
+    function onHold(evt as WatchUi.ClickEvent) as Boolean {
+        if (_view.wantsUnlock()) {
+            _view.doPrimary();
+            return true;
+        }
+        return false;
+    }
+
+    function onPreviousPage() as Boolean {
+        _view.refresh();
+        return true;
+    }
+
+    function onNextPage() as Boolean {
+        return onMenu();
+    }
+
+    function onMenu() as Boolean {
+        Menus.openActions();
+        return true;
+    }
+}

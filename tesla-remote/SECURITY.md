@@ -1,0 +1,115 @@
+# Security
+
+**The one question:** *Could anyone other than me make the car do something?*
+
+This file covers four things:
+- the threats, and the defense against each
+- the security review you must pass before turning on **unlock**
+- the review results
+- what to do if you think you've been hacked
+
+---
+
+## 🚨 If I think it's hacked
+
+Do these in order. Each step works even if the earlier ones fail.
+
+1. **Cut off every watch:**
+
+   ```bash
+   cd ~/Projects/garmin/tesla-remote && make admin ARGS=revoke-all
+   ```
+
+2. **Remove the key from the car.** In the car: *Controls → Locks* → find `car.<your domain>` → delete. The server is then useless even if fully taken over.
+3. **Revoke the Tesla login.** Visit `https://auth.tesla.com/user/revoke/consent?revoke_client_id=<your Client ID>`, or use the Tesla app: *Security & Privacy → Third-Party Apps*.
+4. **Lock down AWS** (in [AWS Settings](https://settings.aws.com/)):
+   - change the sign-in password and MFA of the provider you sign in with (Google/GitHub/email)
+   - delete any access keys you don't recognize (*IAM → Users*)
+   - look at CloudTrail (*CloudTrail → Event history*) for actions you didn't do
+5. Rotate the Tesla Client Secret on developer.tesla.com, then make a new car key and run setup steps 1, 3 and 4 again.
+
+---
+
+## Threats and defenses
+
+| # | Threat | Defenses |
+|---|---|---|
+| T1 | **A stranger on the internet calls the server** | Every request must be signed with a 32-byte secret only your watch has (HMAC-SHA256). The signature is checked in constant time. Only 5 routes exist (4 for the watch, 1 public-key file for Tesla); everything else is a 404 at the AWS edge. The default AWS URL is switched off; HTTPS only, TLS 1.2+. |
+| T2 | **Someone records a request and replays it** | Each request carries a one-time random number (nonce) that the server remembers, and a timestamp that must be within 60 s. A replay or an old request is refused. |
+| T3 | **Someone changes a recorded request** (e.g. lock → unlock) | The signature covers the method, path, time, nonce, device and command. Any change breaks it. |
+| T4 | **Someone guesses the pairing code** | The code is 6 digits and works **once**. It expires in 10 minutes and locks after 5 wrong tries. The edge throttles the pairing route to 1 request per 5 s. You get an email on lockout and on every new pairing. |
+| T5 | **The watch is lost or stolen** | `admin revoke <id>` cuts it off instantly. Unlock needs a ~1 s **hold**, and optionally "watch on wrist". You get an email on every unlock. |
+| T6 | **The phone or its network is snooped** | HTTPS end to end. The secret crosses the network once (at pairing, over HTTPS) and is never sent again. Requests can't be replayed (T2). |
+| T7 | **A paired watch (or its secret) is abused** | Allow-list: only the commands you switched on; no remote drive, no passthrough. 30 commands per hour. An alarm fires on any request for a disabled command. Every unlock and charge-port-open sends an email. |
+| T8 | **The AWS account is broken into** | MFA, no root keys, and CloudTrail records every change. The worst case is still limited: removing the car key (*Locks* screen) ends all access. |
+| T9 | **A secret leaks through Git, logs or Terraform** | Secrets live only in Secrets Manager or DynamoDB, encrypted with KMS. Terraform creates empty "boxes"; values go in via `admin`. Logs never print tokens or signatures. `.gitignore` blocks keys. Pre-commit and CI run `gitleaks`. |
+| T10 | **A code library has a known hole** | `govulncheck` in CI; Dependabot opens weekly updates; versions are pinned (`go.sum`). Signing uses **Tesla's own library**, not homemade crypto. |
+| T11 | **Too much power inside AWS** | Each Lambda has its own role. Only the worker can read the car key; the API can't. KMS use is limited to this app's encryption context. |
+| T12 | **Surprise bill from a flood** | Edge throttling (2 req/s); decrypted device secrets cached ~10 min so floods don't each cost a KMS call, a Lambda run limit, and a budget email at $3. |
+| T14 | **A command happens long after you asked** (e.g. unlock after you walked away) | Jobs must start within 30 s and reach the car within 90 s of the request, or they're cancelled ("Too slow to reach car. Nothing was done."). Duplicate background events can't run a command twice. |
+| T15 | **Someone edits the app settings on your phone** to point at their own server | The watch only talks to `https://` servers. Hold-to-unlock and the wrist check can only be changed in Garmin Connect, not on the watch. |
+| T13 | **A watch clock that's wrong locks you out** | The server answers `clock` (not `auth`), and the watch says "Watch clock is off. Sync with phone." |
+
+---
+
+## Accepted risks (known and deliberate)
+
+| Risk | Why it's accepted | Fallback |
+|---|---|---|
+| **Flooding can block you for a while.** Anyone can flood the public API; the edge limit (2 req/s, shared) then answers you with "Too many commands" too. | Per-IP blocking needs AWS WAF on a REST API: about $5–10/month, double the whole budget. A flood can't make the car do anything. | The Tesla phone app and the key card always work. |
+| **The API function can read the Tesla login** (to show cached status), not just the worker. A full takeover of the API code could use the login. | Splitting it would need a third function. The API still can't read the car's private key, and without that key the car refuses commands. | Remove the key from the car (Locks screen). |
+| **Holding the watch near its paired phone is enough to unlock** (with the wrist check on, it must also be worn). | Garmin watches have no PIN or biometric API for apps. | Hold-to-confirm, the instant unlock email, and `admin revoke`. |
+
+---
+
+## The security review (must pass before unlock is switched on)
+
+Re-run parts **b** and **d** after any server change.
+
+### a. Threats written down
+The table above. ☐ Re-read it and check nothing about your setup is different.
+
+### b. Automated scanners
+
+```bash
+make check     # from the repo root: secret scan, tests (incl. break-in cases), gosec, govulncheck, checkov
+```
+
+IAM Access Analyzer's account analyzer isn't available on the Free plan. Instead, after the first deploy, `make security` checks that the only public things are the 5 routes, and that the key file served is a public key only.
+
+### c. Two code reviews
+1. Claude Code's built-in `/security-review` on the repository.
+2. A fresh, independent reviewer that gets the code but not the author's reasoning, so it doesn't just agree.
+
+### d. Attack the live server
+
+```bash
+make security      # from tesla-remote/: scanners, then the attack test against the live server
+```
+
+It tries, and expects to be refused:
+- no signature, a fake signature, unknown routes
+- 5 wrong pairing codes followed by the right one (lockout)
+- a flood on the pairing route
+- reusing a pairing code
+- a replayed request, an old one, a future-dated one
+- a signature for `lock` used to send `unlock`
+- an unknown command, each disabled command, an out-of-range value
+- an oversized body, a garbled body, someone else's job
+- a request from a watch right after `revoke`
+
+It never sends a command that reaches the car. ☐ All PASS. ☐ The alert emails arrived (pairing locked, new watch paired, refused command alarm).
+
+### Pass rule
+Every high or medium problem is fixed and re-tested. Only then add `unlock` to `features` and `terraform apply`.
+
+---
+
+## Review results
+
+| Date | What | Result |
+|---|---|---|
+| 2026-11-30 | b. `make check`: tests with race detector, golangci-lint incl. gosec (0 issues), govulncheck (no vulnerabilities), checkov (0 failed; skips explained), gitleaks (no leaks) | ✅ Pass |
+| 2026-11-30 | c. Independent code review (a fresh reviewer with no design notes) | ✅ No critical or high issues. Medium: (M1) a late unlock after the watch gave up → **fixed** with job age limits (T14); (M2) mistyped `revoke` reported success → **fixed**; (M3) flood lockout → **accepted** (above). Low: KMS-cost flood, Tesla-cost limits, IAM scope (per-purpose KMS, worker key limits), token refresh race (lease), duplicate job run, `admin login` abort, noisy alarms, lockout deleting a fresh code, http server URL → **all fixed**, each with a test where possible. Wrist check now on by default. |
+| — | c. Claude Code `/security-review` | ☐ to do (run after the first commit) |
+| — | d. `attacktest` against the live server | ☐ to do (needs deployment) |

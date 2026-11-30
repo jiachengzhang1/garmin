@@ -1,0 +1,4 @@
+# Build file. To add another watch later: add its product id to manifest.xml.
+project.manifest = manifest.xml
+base.sourcePath = source;test
+base.resourcePath = resources

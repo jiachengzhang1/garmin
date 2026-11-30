@@ -1,0 +1,32 @@
+# Changelog
+
+Version numbers follow MAJOR.MINOR.PATCH.
+
+## 0.3.0 — 2026-11-30 (not yet deployed)
+- Moved to the AWS project "Garmin Apps" (new AWS experience): everything in **us-east-2**.
+- The Tesla public key is now served by the API at `https://car.<domain>/.well-known/…`
+  (validated at startup: P-256 public key only). Removed CloudFront, its S3 bucket and the
+  us-east-1 certificate. One domain for the watch and for Tesla.
+- Single-Region CloudTrail; removed the IAM Access Analyzer analyzer (not on the Free plan).
+- `scripts/with-aws.sh` lets Terraform and the Go tools use `aws login` sessions;
+  `make admin ARGS=…` runs the admin tool with the server's settings.
+
+## 0.2.0 — 2026-11-30 (not yet deployed)
+- Security review fixes: job age limits, run-once job claim, token refresh lease, per-purpose KMS
+  permissions, worker table limits, quieter/more precise alarms, safer revoke and login, HTTPS-only
+  server URL, wrist check on by default, safety settings removed from the on-watch menu.
+- Logs: CloudWatch dashboard, saved Logs Insights queries, `make logs / logs-errors / audit`.
+- Costs: status asks Tesla at most once a minute; global 40 commands/hour cap; secret cache.
+- Repo: moved into the `garmin` monorepo; account-wide AWS in `platform/aws`; one pipeline
+  (`scripts/check.sh`) shared by local runs and GitHub Actions.
+
+## 0.1.0 — 2026-11-30 (not yet deployed)
+- Server: signed-request API (pairing, status, commands, jobs), background worker using Tesla's
+  `vehicle-command` library, KMS-sealed device secrets and Tesla tokens, allow-list + rate limits,
+  unlock/pairing alerts, weekly token refresh, `admin` tool, `attacktest` tool.
+- Infra: Terraform for API Gateway, two Lambdas, DynamoDB, KMS, Secrets Manager, S3+CloudFront public key,
+  SNS alerts + CloudWatch alarms, budget, CloudTrail.
+- Watch: home screen (battery ring, lock state, contextual Lock/Unlock with hold-to-confirm), glance,
+  climate (presets, temperature, seat/wheel heat, defrost), charging (port, start/stop, limit), Sentry,
+  progress with haptics, plain-language errors, feature switches, pairing.
+- Unlock is OFF on the server until the security review passes.

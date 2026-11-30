@@ -1,0 +1,11 @@
+# Deliberate skips for the shared account stack.
+skip-check:
+  # CloudTrail: the bucket is private, SSE-S3 encrypted, HTTPS-only, with
+  # log-file validation. A dedicated KMS key ($1/mo) and SNS topic for the
+  # trail aren't worth it for a personal account.
+  - CKV_AWS_35
+  - CKV_AWS_252
+  # Single-Region trail: the new AWS experience only allows the project's
+  # selected Region (us-east-2) and forbids multi-Region features, so there
+  # is nothing to record elsewhere.
+  - CKV_AWS_67

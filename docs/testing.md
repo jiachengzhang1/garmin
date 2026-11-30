@@ -1,0 +1,40 @@
+# Testing, CI and reviewing the UI
+
+## The pipeline: same on your Mac and on GitHub
+
+```bash
+make check                        # everything
+scripts/check.sh tesla-server     # one stage (secrets, platform, tesla-server, tesla-infra, tesla-watch)
+```
+
+| Stage | What runs |
+|---|---|
+| `secrets` | gitleaks over the folder and the whole Git history |
+| `platform` | Terraform fmt/validate + checkov for `platform/aws` |
+| `tesla-server` | gofmt, go vet, unit tests with the race detector (incl. "try to break in" tests), golangci-lint with gosec, govulncheck, build Lambda zips |
+| `tesla-infra` | Terraform fmt/validate, tflint, checkov |
+| `tesla-watch` | Monkey C build with strict types, unit tests in the simulator (skipped if the SDK isn't installed) |
+
+**GitHub Actions** (`.github/workflows/ci.yml`) runs the same stages on every push and pull request. The watch stage runs only on your Mac, because Garmin's SDK needs a sign-in to download.
+
+**Before every commit**, the pre-commit hooks (`make hooks`, once per clone) run a secret scan, a private-key block, gofmt, go vet and terraform fmt.
+
+**After any server deploy**, run the live attack test: `make -C tesla-remote security`.
+
+## Reviewing the watch UI
+
+| Way | When | How |
+|---|---|---|
+| **1. Garmin simulator + pretend car** | Every UI change. No AWS or Tesla needed. | Terminal 1: `make -C tesla-remote local` (prints a pairing code). Terminal 2: `make -C tesla-remote/watch sim`. In the simulator: *File → Edit Persistent Storage → Edit Application.Properties data* → set `serverUrl` to `http://127.0.0.1:8080` and `pairCode` to the code. The pretend car takes 3 s to "wake", so you see every progress step. |
+| **2. Screenshots** | To compare designs or share | Simulator *File → Save Screenshot*. Test both *Settings → Display → light/dark* and the 970's 454×454 round screen. |
+| **3. Simulator stress settings** | Before release | In the simulator: *Settings → Connection Type* off (→ "Can't reach your phone"); *Settings → Low battery*; *Simulation → Heart rate* off (→ "Put the watch on to unlock"). |
+| **4. On the watch** | Final check | Sideload the `.prg` over USB, or use a private beta on the Connect IQ store. Check outside in sunlight, with gloves (buttons only), and with touch. |
+
+### UI checklist
+
+- ☐ Every screen works with **buttons only** and with **touch only**.
+- ☐ Text readable at arm's length; nothing clipped by the round edge.
+- ☐ Every state shows **icon + word** (not color alone).
+- ☐ Unlock needs a hold; a short press explains how.
+- ☐ Each failure shows a one-line plain-language reason.
+- ☐ Nothing animates when idle (battery).

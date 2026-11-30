@@ -1,0 +1,33 @@
+# Fast checks that run on your Mac before every commit (`make hooks` once).
+# Uses tools already installed locally; the full pipeline is `make check`.
+repos:
+  - repo: local
+    hooks:
+      - id: gitleaks
+        name: secret scan (gitleaks)
+        entry: gitleaks git --pre-commit --staged --redact --no-banner
+        language: system
+        pass_filenames: false
+      - id: no-private-keys
+        name: block private keys
+        entry: "BEGIN (EC |RSA |OPENSSH )?PRIVATE KEY"
+        language: pygrep
+        exclude: ^(tesla-remote/server/cmd/admin/main\.go|tesla-remote/server/internal/tesla/.*\.go|.*\.md)$
+      - id: gofmt
+        name: gofmt
+        entry: scripts/hooks/gofmt.sh
+        language: system
+        files: ^tesla-remote/server/.*\.go$
+        pass_filenames: false
+      - id: go-vet
+        name: go vet
+        entry: scripts/hooks/govet.sh
+        language: system
+        files: ^tesla-remote/server/.*\.go$
+        pass_filenames: false
+      - id: terraform-fmt
+        name: terraform fmt
+        entry: terraform fmt -check -recursive .
+        language: system
+        files: \.tf$
+        pass_filenames: false

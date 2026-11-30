@@ -1,0 +1,4 @@
+# Shared by ALL Terraform stacks in this account. Copy to backend.hcl (git-ignored):
+#   terraform -chdir=bootstrap output -raw backend_hcl > backend.hcl
+bucket = "tfstate-XXXXXXXX"
+region = "us-east-2"

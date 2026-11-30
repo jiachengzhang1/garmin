@@ -1,0 +1,160 @@
+import Toybox.Communications;
+import Toybox.Lang;
+import Toybox.PersistedContent;
+import Toybox.System;
+import Toybox.WatchUi;
+
+typedef ApiCallback as Method(code as Number, data as Dictionary or Null) as Void;
+
+var gApi as ApiClient or Null = null;
+
+// One shared client for the whole app (not loaded in glance mode).
+function getApi() as ApiClient {
+    if (gApi == null) {
+        gApi = new ApiClient();
+    }
+    return gApi as ApiClient;
+}
+
+// Talks to your server through the phone. One request at a time (Garmin's
+// Bluetooth queue is small), so a second request while busy is refused.
+class ApiClient {
+
+    // Our own pseudo error codes (Garmin's are negative too, but different).
+    static const ERR_BUSY = -9001;
+    static const ERR_NO_SERVER = -9002;
+    static const ERR_NOT_PAIRED = -9003;
+
+    private var _cb as ApiCallback or Null;
+
+    function initialize() {
+        _cb = null;
+    }
+
+    function isBusy() as Boolean {
+        return _cb != null;
+    }
+
+    function getStatus(cb as ApiCallback) as Void {
+        send(Communications.HTTP_REQUEST_METHOD_GET, "GET", "/v1/status", null, "", cb);
+    }
+
+    // payload is a small query string like "cmd=set_temp&t=21.5".
+    function sendCommand(payload as String, cb as ApiCallback) as Void {
+        send(Communications.HTTP_REQUEST_METHOD_POST, "POST", "/v1/commands", { "p" => payload }, payload, cb);
+    }
+
+    function getJob(id as String, cb as ApiCallback) as Void {
+        send(Communications.HTTP_REQUEST_METHOD_GET, "GET", "/v1/jobs/" + id, null, "", cb);
+    }
+
+    // Pairing is the one unsigned call: the 6-digit code is the proof.
+    function pair(code as String, cb as ApiCallback) as Void {
+        send(Communications.HTTP_REQUEST_METHOD_POST, "POST", "/v1/pair", { "code" => code, "name" => "fr970" }, null, cb);
+    }
+
+    private function send(httpMethod as Communications.HttpRequestMethod, methodName as String, path as String,
+                          params as Dictionary or Null, signPayload as String or Null,
+                          cb as ApiCallback) as Void {
+        if (_cb != null) {
+            cb.invoke(ERR_BUSY, null);
+            return;
+        }
+        if (!System.getDeviceSettings().phoneConnected) {
+            cb.invoke(Communications.BLE_CONNECTION_UNAVAILABLE, null);
+            return;
+        }
+        var base = Settings.serverUrl();
+        // HTTPS only, so the pairing code and secret can't be read or redirected.
+        // Plain http is allowed only for the local test server in the simulator.
+        var ok = base.find("https://") == 0 || base.find("http://127.0.0.1") == 0 || base.find("http://localhost") == 0;
+        if (!ok || base.find("example.com") != null) {
+            cb.invoke(ERR_NO_SERVER, null);
+            return;
+        }
+        var headers = {} as Dictionary<String, String or Number>;
+        if (signPayload != null) {
+            var auth = Signer.headers(methodName, path, signPayload);
+            if (auth == null) {
+                cb.invoke(ERR_NOT_PAIRED, null);
+                return;
+            }
+            var keys = auth.keys();
+            for (var i = 0; i < keys.size(); i++) {
+                headers[keys[i]] = auth[keys[i]] as String;
+            }
+        }
+        if (httpMethod == Communications.HTTP_REQUEST_METHOD_POST) {
+            headers["Content-Type"] = Communications.REQUEST_CONTENT_TYPE_JSON;
+        }
+        _cb = cb;
+        Communications.makeWebRequest(base + path, params, {
+            :method => httpMethod,
+            :headers => headers,
+            :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
+        }, method(:onResponse));
+    }
+
+    function onResponse(code as Number, data as Dictionary or String or PersistedContent.Iterator or Null) as Void {
+        var cb = _cb;
+        _cb = null;
+        if (cb != null) {
+            cb.invoke(code, (data instanceof Dictionary) ? data : null);
+        }
+    }
+}
+
+// Turns any failure into one short, plain-language message.
+module Errors {
+
+    function http(code as Number, data as Dictionary or Null) as String {
+        var e = (data != null && data["e"] instanceof String) ? data["e"] as String : "";
+        var id = Rez.Strings.ErrUnknown;
+        if (code == Communications.BLE_CONNECTION_UNAVAILABLE || code == Communications.BLE_QUEUE_FULL) {
+            id = Rez.Strings.ErrNoPhone;
+        } else if (code == Communications.BLE_HOST_TIMEOUT || code == Communications.BLE_SERVER_TIMEOUT ||
+                   code == Communications.NETWORK_REQUEST_TIMED_OUT) {
+            id = Rez.Strings.ErrTimeout;
+        } else if (code == ApiClient.ERR_NO_SERVER) {
+            id = Rez.Strings.ErrNoServer;
+        } else if (code == ApiClient.ERR_NOT_PAIRED) {
+            id = Rez.Strings.ErrRePair;
+        } else if (code == 401) {
+            id = e.equals("clock") ? Rez.Strings.ErrClock : Rez.Strings.ErrRePair;
+        } else if (code == 403) {
+            if (e.equals("bad_code")) {
+                id = Rez.Strings.ErrBadCode;
+            } else if (e.equals("locked")) {
+                id = Rez.Strings.ErrPairLocked;
+            } else if (e.equals("no_pairing")) {
+                id = Rez.Strings.ErrNoPairing;
+            } else {
+                id = Rez.Strings.ErrDisabled;
+            }
+        } else if (code == 429) {
+            id = Rez.Strings.ErrRateLimited;
+        } else if (code >= 500) {
+            id = Rez.Strings.ErrServer;
+        }
+        return WatchUi.loadResource(id) as String;
+    }
+
+    // Job error codes from server/internal/worker.
+    function job(e as String) as String {
+        var id = Rez.Strings.ErrFailed;
+        if (e.equals("asleep")) {
+            id = Rez.Strings.ErrAsleep;
+        } else if (e.equals("key_missing")) {
+            id = Rez.Strings.ErrKeyMissing;
+        } else if (e.equals("tesla_auth")) {
+            id = Rez.Strings.ErrTeslaAuth;
+        } else if (e.equals("maybe")) {
+            id = Rez.Strings.ErrMaybe;
+        } else if (e.equals("disabled")) {
+            id = Rez.Strings.ErrDisabled;
+        } else if (e.equals("expired")) {
+            id = Rez.Strings.ErrExpired;
+        }
+        return WatchUi.loadResource(id) as String;
+    }
+}

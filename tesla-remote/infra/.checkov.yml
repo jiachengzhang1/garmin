@@ -1,0 +1,20 @@
+# Checkov flags risky cloud settings. It passes everything else; each skip
+# below is a deliberate choice, explained so a reviewer can disagree.
+skip-check:
+  # KMS key policy: this is AWS's standard key-policy shape. In a KEY policy,
+  # Resource "*" means "this key only", and the account-root statement is what
+  # lets IAM policies (our least-privilege Lambda roles) grant access at all.
+  - CKV_AWS_109
+  - CKV_AWS_111
+  - CKV_AWS_356
+  # Lambdas outside a VPC: they only call AWS services and Tesla over HTTPS.
+  # A VPC would need a NAT gateway (~$32/month) for no real security gain here.
+  - CKV_AWS_117
+  # No dead-letter queue: a failed job is reported to the watch. Car commands
+  # must never be replayed later from a queue.
+  - CKV_AWS_116
+  # Lambda code signing: single owner deploying from their own machine/CI.
+  - CKV_AWS_272
+  # No IAM authorizer on API routes: every request carries an HMAC signature
+  # that the app checks (watches can't do AWS SigV4).
+  - CKV_AWS_309

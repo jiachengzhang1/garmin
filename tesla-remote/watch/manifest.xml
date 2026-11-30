@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<iq:manifest version="3" xmlns:iq="http://www.garmin.com/xml/connectiq">
+    <!-- Tesla Remote: control your Tesla from a Forerunner 970.
+         Talks only to YOUR server (set in app settings); never to Tesla directly. -->
+    <iq:application id="d4b4546b57814f87a5523d9f99c27700" type="watch-app"
+                    name="@Strings.AppName" entry="TeslaRemoteApp"
+                    launcherIcon="@Drawables.LauncherIcon" minApiLevel="5.0.0">
+        <iq:products>
+            <iq:product id="fr970"/>
+        </iq:products>
+        <iq:permissions>
+            <!-- Web requests through the phone -->
+            <iq:uses-permission id="Communications"/>
+        </iq:permissions>
+        <iq:languages>
+            <iq:language>eng</iq:language>
+        </iq:languages>
+        <iq:barrels/>
+    </iq:application>
+</iq:manifest>

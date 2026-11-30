@@ -1,0 +1,16 @@
+<properties>
+    <!-- Connection -->
+    <property id="serverUrl" type="string">https://car.example.com</property>
+    <property id="pairCode" type="string"></property>
+    <!-- Feature switches (the server has a matching list; both must allow a feature) -->
+    <property id="showClimate" type="boolean">true</property>
+    <property id="showCharging" type="boolean">true</property>
+    <property id="showSentry" type="boolean">true</property>
+    <!-- Safety -->
+    <property id="holdToUnlock" type="boolean">true</property>
+    <property id="wristCheck" type="boolean">true</property>
+    <!-- Climate -->
+    <property id="tempC" type="float">21.0</property>
+    <property id="warmSeat" type="boolean">true</property>
+    <property id="warmWheel" type="boolean">true</property>
+</properties>

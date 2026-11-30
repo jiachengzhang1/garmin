@@ -1,0 +1,262 @@
+import Toybox.Attention;
+import Toybox.Graphics;
+import Toybox.Lang;
+import Toybox.Time;
+import Toybox.Timer;
+import Toybox.WatchUi;
+
+// Sending a command: the server answers at once with a job id and does the
+// slow part (waking the car) in the background. We check the job every 2 s and
+// show plain-language steps: Sending → Waking car → Talking to car → Done.
+module Commands {
+
+    function run(payload as String, title as String) as Void {
+        var view = new ProgressView(title);
+        var runner = new CommandRunner(payload, view);
+        WatchUi.pushView(view, new ProgressDelegate(runner), WatchUi.SLIDE_UP);
+        runner.start();
+    }
+
+    function vibe(ok as Boolean) as Void {
+        if (!(Attention has :vibrate)) {
+            return;
+        }
+        if (ok) {
+            Attention.vibrate([new Attention.VibeProfile(60, 150)]);
+        } else {
+            Attention.vibrate([new Attention.VibeProfile(80, 150), new Attention.VibeProfile(0, 120), new Attention.VibeProfile(80, 150)]);
+        }
+    }
+}
+
+class CommandRunner {
+
+    const POLL_MS = 2000;
+    const GIVE_UP_SEC = 120; // server always answers within ~105 s
+
+    private var _payload as String;
+    private var _view as ProgressView;
+    private var _job as String or Null = null;
+    private var _timer as Timer.Timer or Null = null;
+    private var _started as Number = 0;
+    private var _cancelled as Boolean = false;
+
+    function initialize(payload as String, view as ProgressView) {
+        _payload = payload;
+        _view = view;
+    }
+
+    function start() as Void {
+        _started = Time.now().value();
+        _view.setStep(ProgressView.STEP_SENDING, null);
+        getApi().sendCommand(_payload, method(:onAccepted));
+    }
+
+    function onAccepted(code as Number, data as Dictionary or Null) as Void {
+        if (_cancelled) {
+            return;
+        }
+        if (code == 202 && data != null && data["job"] instanceof String) {
+            _job = data["job"] as String;
+            schedule();
+        } else {
+            finish(false, Errors.http(code, data));
+        }
+    }
+
+    function schedule() as Void {
+        _timer = new Timer.Timer();
+        (_timer as Timer.Timer).start(method(:poll), POLL_MS, false);
+    }
+
+    function poll() as Void {
+        _timer = null;
+        if (_cancelled || _job == null) {
+            return;
+        }
+        if (Time.now().value() - _started > GIVE_UP_SEC) {
+            finish(false, WatchUi.loadResource(Rez.Strings.ErrGaveUp) as String);
+            return;
+        }
+        getApi().getJob(_job as String, method(:onJob));
+    }
+
+    function onJob(code as Number, data as Dictionary or Null) as Void {
+        if (_cancelled) {
+            return;
+        }
+        if (code != 200 || data == null) {
+            // A hiccup between watch and phone: keep trying until the deadline.
+            _view.setNote(Errors.http(code, data));
+            schedule();
+            return;
+        }
+        _view.setNote(null);
+        var s = data["s"] instanceof String ? data["s"] as String : "";
+        if (s.equals("done")) {
+            if (data["st"] instanceof Dictionary) {
+                Cache.save(data["st"] as Dictionary);
+            }
+            finish(true, null);
+        } else if (s.equals("failed")) {
+            finish(false, Errors.job(data["e"] instanceof String ? data["e"] as String : ""));
+        } else {
+            _view.setStep(s.equals("waking") ? ProgressView.STEP_WAKING : (s.equals("sending") ? ProgressView.STEP_TALKING : ProgressView.STEP_SENDING), null);
+            schedule();
+        }
+    }
+
+    function finish(ok as Boolean, msg as String or Null) as Void {
+        stopTimer();
+        _view.setStep(ok ? ProgressView.STEP_DONE : ProgressView.STEP_FAILED, msg);
+        Commands.vibe(ok);
+        if (ok) {
+            _timer = new Timer.Timer();
+            (_timer as Timer.Timer).start(method(:close), 1200, false);
+        }
+    }
+
+    function close() as Void {
+        _timer = null;
+        if (!_cancelled) {
+            _cancelled = true;
+            WatchUi.popView(WatchUi.SLIDE_DOWN);
+        }
+    }
+
+    // BACK: stop watching. The command itself still finishes on the server.
+    function cancel() as Void {
+        _cancelled = true;
+        stopTimer();
+        _view.stopSpinner();
+    }
+
+    private function stopTimer() as Void {
+        if (_timer != null) {
+            (_timer as Timer.Timer).stop();
+            _timer = null;
+        }
+    }
+}
+
+class ProgressView extends WatchUi.View {
+
+    static const STEP_SENDING = 0;
+    static const STEP_WAKING = 1;
+    static const STEP_TALKING = 2;
+    static const STEP_DONE = 3;
+    static const STEP_FAILED = 4;
+
+    private var _title as String;
+    private var _step as Number = STEP_SENDING;
+    private var _msg as String or Null = null;
+    private var _note as String or Null = null;
+    private var _angle as Number = 0;
+    private var _spin as Timer.Timer or Null = null;
+
+    function initialize(title as String) {
+        View.initialize();
+        _title = title;
+    }
+
+    function onShow() as Void {
+        if (_step < STEP_DONE && _spin == null) {
+            _spin = new Timer.Timer();
+            (_spin as Timer.Timer).start(method(:spinTick), 120, true);
+        }
+    }
+
+    function onHide() as Void {
+        stopSpinner();
+    }
+
+    function spinTick() as Void {
+        _angle = (_angle + 24) % 360;
+        WatchUi.requestUpdate();
+    }
+
+    function stopSpinner() as Void {
+        if (_spin != null) {
+            (_spin as Timer.Timer).stop();
+            _spin = null;
+        }
+    }
+
+    function setStep(step as Number, msg as String or Null) as Void {
+        _step = step;
+        _msg = msg;
+        if (step >= STEP_DONE) {
+            stopSpinner(); // no animation once finished: saves battery
+        }
+        WatchUi.requestUpdate();
+    }
+
+    function setNote(note as String or Null) as Void {
+        _note = note;
+        WatchUi.requestUpdate();
+    }
+
+    function onUpdate(dc as Graphics.Dc) as Void {
+        var w = dc.getWidth();
+        var h = dc.getHeight();
+        var cx = w / 2;
+        var cy = h / 2;
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
+        dc.clear();
+
+        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, h * 0.2, Graphics.FONT_SMALL, _title, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+
+        if (_step == STEP_DONE) {
+            Draw.checkMark(dc, cx, cy - 10, 40);
+            dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, h * 0.7, Graphics.FONT_MEDIUM, WatchUi.loadResource(Rez.Strings.Done) as String, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+            return;
+        }
+        if (_step == STEP_FAILED) {
+            Draw.cross(dc, cx, cy - 30, 30);
+            Draw.wrapped(dc, _msg != null ? _msg as String : "", Graphics.FONT_SMALL, (h * 0.68).toNumber(), (w * 0.75).toNumber(), Graphics.COLOR_WHITE);
+            return;
+        }
+
+        // Spinner arc while working.
+        dc.setPenWidth(10);
+        dc.setColor(Graphics.COLOR_BLUE, Graphics.COLOR_TRANSPARENT);
+        dc.drawArc(cx, cy, 60, Graphics.ARC_CLOCKWISE, 90 - _angle, 90 - _angle - 90);
+        dc.setPenWidth(1);
+
+        var text = Rez.Strings.Sending;
+        if (_step == STEP_WAKING) {
+            text = Rez.Strings.Waking;
+        } else if (_step == STEP_TALKING) {
+            text = Rez.Strings.Talking;
+        }
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, h * 0.72, Graphics.FONT_SMALL, WatchUi.loadResource(text) as String, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        var sub = _note != null ? _note as String
+            : WatchUi.loadResource(_step == STEP_WAKING ? Rez.Strings.WakingSub : Rez.Strings.BackStillRuns) as String;
+        dc.setColor(_note != null ? Graphics.COLOR_ORANGE : Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        var fitted = Graphics.fitTextToArea(sub, Graphics.FONT_XTINY, (w * 0.7).toNumber(), (h * 0.1).toNumber(), true);
+        dc.drawText(cx, h * 0.82, Graphics.FONT_XTINY, fitted, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+}
+
+class ProgressDelegate extends WatchUi.BehaviorDelegate {
+
+    private var _runner as CommandRunner;
+
+    function initialize(runner as CommandRunner) {
+        BehaviorDelegate.initialize();
+        _runner = runner;
+    }
+
+    function onBack() as Boolean {
+        _runner.cancel();
+        WatchUi.popView(WatchUi.SLIDE_DOWN);
+        return true;
+    }
+
+    function onSelect() as Boolean {
+        return onBack();
+    }
+}

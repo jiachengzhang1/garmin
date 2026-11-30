@@ -1,0 +1,32 @@
+<settings>
+    <setting propertyKey="@Properties.serverUrl" title="@Strings.SetServerUrl">
+        <settingConfig type="alphaNumeric" required="true"/>
+    </setting>
+    <setting propertyKey="@Properties.pairCode" title="@Strings.SetPairCode">
+        <settingConfig type="alphaNumeric" maxLength="6"/>
+    </setting>
+    <setting propertyKey="@Properties.showClimate" title="@Strings.ShowClimate">
+        <settingConfig type="boolean"/>
+    </setting>
+    <setting propertyKey="@Properties.showCharging" title="@Strings.ShowCharging">
+        <settingConfig type="boolean"/>
+    </setting>
+    <setting propertyKey="@Properties.showSentry" title="@Strings.ShowSentry">
+        <settingConfig type="boolean"/>
+    </setting>
+    <setting propertyKey="@Properties.holdToUnlock" title="@Strings.HoldUnlockSetting">
+        <settingConfig type="boolean"/>
+    </setting>
+    <setting propertyKey="@Properties.wristCheck" title="@Strings.WristSetting">
+        <settingConfig type="boolean"/>
+    </setting>
+    <setting propertyKey="@Properties.tempC" title="@Strings.SetTemp">
+        <settingConfig type="numeric" min="15" max="28"/>
+    </setting>
+    <setting propertyKey="@Properties.warmSeat" title="@Strings.SetWarmSeat">
+        <settingConfig type="boolean"/>
+    </setting>
+    <setting propertyKey="@Properties.warmWheel" title="@Strings.SetWarmWheel">
+        <settingConfig type="boolean"/>
+    </setting>
+</settings>
