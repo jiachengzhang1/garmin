@@ -2,6 +2,13 @@
 
 Version numbers follow MAJOR.MINOR.PATCH.
 
+## 0.6.2 — 2026-11-30 (deployed)
+- **First deploy** to AWS (us-east-2): `https://car.<domain>` is live with an Amazon
+  certificate; the public key page serves only the public key; unlock is still off.
+- Fixed: `make -C server build` kept stale Lambda bundles (fixed file dates made `zip -FS` skip the
+  update), so a deploy could ship old code. The bundle is now rebuilt every time (still byte-identical
+  for the same code).
+
 ## 0.6.1 — 2026-11-30 (not yet deployed)
 - No phone and no Bluetooth key: the line above the button says "Bluetooth key not set up", and
   pressing the grey button opens *Bluetooth key → Set up*.

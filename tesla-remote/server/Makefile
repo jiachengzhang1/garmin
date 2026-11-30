@@ -17,7 +17,8 @@ build:
 		mkdir -p dist/$$f; \
 		GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build $(GOFLAGS_LAMBDA) -o dist/$$f/bootstrap ./cmd/$$f || exit 1; \
 		touch -t 200001010000 dist/$$f/bootstrap; \
-		(cd dist/$$f && zip -X -q -FS ../$$f.zip bootstrap); \
+		rm -f dist/$$f.zip; \
+		(cd dist/$$f && zip -X -q ../$$f.zip bootstrap); \
 		echo "built dist/$$f.zip"; \
 	done
 
