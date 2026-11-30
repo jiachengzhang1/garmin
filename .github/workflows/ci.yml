@@ -60,7 +60,7 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_wrapper: false
-      - uses: terraform-linters/setup-tflint@v5
+      - uses: terraform-linters/setup-tflint@v6
       - run: pip install --quiet checkov==3.4.11  # same version as local
       - run: scripts/check.sh tesla-infra
         env:
