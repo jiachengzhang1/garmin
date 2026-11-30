@@ -46,6 +46,7 @@ locals {
     status    = "GET /v1/status"
     commands  = "POST /v1/commands"
     jobs      = "GET /v1/jobs/{id}"
+    events    = "POST /v1/events"
     publickey = "GET /.well-known/appspecific/com.tesla.3p.public-key.pem"
   }
 }

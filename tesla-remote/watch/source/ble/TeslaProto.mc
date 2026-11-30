@@ -102,6 +102,34 @@ module TeslaProto {
         return "S" + Bytes.toHex(h.digest().slice(0, 8)) + "C";
     }
 
+    // Read-only lock-state request, UNSIGNED (as Tesla's body-controller-state).
+    // UnsignedMessage{ InformationRequest{ type = GET_STATUS (0) } } = 0a 00.
+    function statusRequest(routing as ByteArray, uuid as ByteArray) as ByteArray {
+        return new PbWriter()
+            .message(6, destinationDomain(DOMAIN_VCSEC))
+            .message(7, destinationAddress(routing))
+            .bytes(51, uuid)
+            .bytes(10, [0x0a, 0x00]b)
+            .buf;
+    }
+
+    // From a status reply: true = locked, false = unlocked, null = not a status reply.
+    // The reply is unsigned, so it only ever changes what the screen SHOWS.
+    function lockState(reply as ByteArray) as Boolean or Null {
+        var msg = Pb.parse(reply);
+        var payload = Pb.getBytes(msg, 10);
+        if (payload == null) {
+            return null;
+        }
+        var vs = Pb.getBytes(Pb.parse(payload), 1); // FromVCSECMessage.vehicleStatus
+        if (vs == null) {
+            return null;
+        }
+        // VehicleLockState: 0 unlocked, 1 locked, 2 internal locked, 3 selective unlocked
+        var st = Pb.getNumber(Pb.parse(vs), 2);
+        return st == 1 || st == 2;
+    }
+
     function rkePlain(action as Number) as ByteArray {
         return new PbWriter().uint32(2, action).buf; // UnsignedMessage.RKEAction
     }

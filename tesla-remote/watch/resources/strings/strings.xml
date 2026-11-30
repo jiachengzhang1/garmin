@@ -74,8 +74,10 @@
     <string id="SetupRetry">START to retry</string>
 
     <!-- Errors, in plain words -->
-    <string id="ErrNoPhone">Phone offline</string>
-    <string id="ErrTimeout">No answer. Retry?</string>
+    <string id="ErrNoPhone">No phone</string>
+    <string id="ErrPhoneSilent">Phone didn't answer</string>
+    <string id="ErrPhoneLink">Phone link dropped</string>
+    <string id="ErrTimeout">Server didn't answer</string>
     <string id="ErrRePair">Needs re-pairing</string>
     <string id="ErrClock">Fix watch clock</string>
     <string id="ErrDisabled">Feature is off</string>
@@ -92,7 +94,7 @@
     <string id="ErrBusy">Busy, try again</string>
     <string id="ErrNeedHttps">Needs https:// URL</string>
     <string id="ErrNoServer">Set Server URL</string>
-    <string id="ErrGaveUp">Still running</string>
+    <string id="ErrGaveUp">No final answer</string>
     <string id="ErrUnknown">Error</string>
     <string id="ErrExpired">Too late, not sent</string>
 
@@ -118,13 +120,59 @@
     <string id="BtTapCard">Tap key card on the console, then Confirm on the car screen.</string>
     <string id="BtTapHint">Then press START</string>
     <string id="BtAllSet">Lock/unlock now works without phone.</string>
-    <string id="BtPinTip">Tip: turn on PIN to Drive</string>
     <string id="BtNotAddedYet">Not added yet. START to try again.</string>
     <string id="BtErrNotFound">Car not found. Get closer.</string>
     <string id="BtErrNotPaired">Car doesn't know this watch. Set up again.</string>
     <string id="BtErrNoVin">Open the app once with your phone nearby.</string>
     <string id="BtErrCheck">Car reply failed check</string>
     <string id="BtErrLink">Bluetooth problem</string>
+    <string id="HintBtNotFound">Get within a few metres, retry.</string>
+    <string id="HintBtNotPaired">In the car: Bluetooth key › Set up.</string>
+    <string id="HintBtNoVin">Open the app once near your phone.</string>
+    <string id="HintBtCheck">Retry. If it repeats, set up again.</string>
+    <string id="HintBtLink">Try again, or use your key card.</string>
+
+    <!-- What to do: second line under an error -->
+    <string id="HintNoPhone">Bring your phone closer.</string>
+    <string id="HintPhoneSilent">Open Garmin Connect on the phone.</string>
+    <string id="HintInternet">Check the phone's signal or Wi-Fi.</string>
+    <string id="HintRetry">Try again in a moment.</string>
+    <string id="HintServerUrl">Fix Server URL in app settings.</string>
+    <string id="HintRePair">Pair again with a new code.</string>
+    <string id="HintNewCode">Get a new code with admin pair.</string>
+    <string id="HintClock">Sync the watch with your phone.</string>
+    <string id="HintDisabled">Switched off on your server.</string>
+    <string id="HintWait">Wait a few minutes, then retry.</string>
+    <string id="HintServer">Try again in a minute.</string>
+    <string id="HintRefused">Check the car in the Tesla app.</string>
+    <string id="HintAsleep">Car may have no signal. Retry soon.</string>
+    <string id="HintKeyMissing">Re-add the car key (setup step 4).</string>
+    <string id="HintTeslaAuth">Run admin login on your laptop.</string>
+    <string id="HintMaybe">Check the car in the Tesla app.</string>
+    <string id="HintExpired">Nothing was done. Try again.</string>
+    <string id="HintGaveUp">It may still happen. Check soon.</string>
+    <string id="ErrLostPhone">Lost the phone</string>
+    <string id="HintLostPhone">It may still happen. Check later.</string>
+    <string id="NotePhoneLost">Phone lost. Still trying…</string>
+
+    <!-- No phone: what still works -->
+    <string id="LastData">Last data $1$</string>
+    <string id="LastDataNow">Last data just now</string>
+    <string id="PhoneBack">Phone connected</string>
+    <string id="BtStateChecking">Checking car over BT…</string>
+    <string id="BtStateLive">Lock state from car (BT)</string>
+    <string id="BtStateAway">Car not in BT range</string>
+    <string id="NeedsPhone">Needs phone</string>
+    <string id="NeedsPhoneTitle">Needs your phone</string>
+    <string id="NeedsPhoneBody">$1$ needs your phone nearby, with Garmin Connect on.</string>
+    <string id="NeedsPhoneBodyBt">$1$ needs your phone. Lock and unlock still work (BT).</string>
+    <string id="RefreshNeedsPhone">Refresh needs phone</string>
+    <string id="BringPhone">Needs phone or BT key</string>
+    <string id="BtLockItem">Lock · Bluetooth</string>
+    <string id="BtUnlockItem">Unlock · Bluetooth</string>
+    <string id="BtSafety">Safety tips</string>
+    <string id="BtSafetyBody">Never leave your phone in the car: its phone key can open it. Turn on PIN to Drive.</string>
+    <string id="BtNoPhoneInCar">Never leave your phone in the car</string>
 
     <!-- Glance -->
     <string id="GlanceNoData" scope="glance">Open to set up</string>

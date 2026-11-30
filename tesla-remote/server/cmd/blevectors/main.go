@@ -210,6 +210,32 @@ func main() {
 		SignatureType: vcsec.SignatureType_SIGNATURE_TYPE_PRESENT_KEY,
 	}}))
 
+	// Lock-state read (as tesla-control body-controller-state does it): an
+	// UNSIGNED information request; the car answers in plain text, even asleep.
+	statusReq := must(proto.Marshal(&universal.RoutableMessage{
+		ToDestination:   &universal.Destination{SubDestination: &universal.Destination_Domain{Domain: universal.Domain_DOMAIN_VEHICLE_SECURITY}},
+		FromDestination: &universal.Destination{SubDestination: &universal.Destination_RoutingAddress{RoutingAddress: routing}},
+		Payload: &universal.RoutableMessage_ProtobufMessageAsBytes{ProtobufMessageAsBytes: must(proto.Marshal(&vcsec.UnsignedMessage{
+			SubMessage: &vcsec.UnsignedMessage_InformationRequest{InformationRequest: &vcsec.InformationRequest{
+				InformationRequestType: vcsec.InformationRequestType_INFORMATION_REQUEST_TYPE_GET_STATUS,
+			}},
+		}))},
+		Uuid: uuid,
+	}))
+	statusReply := func(lock vcsec.VehicleLockState_E) []byte {
+		return must(proto.Marshal(&universal.RoutableMessage{
+			ToDestination:   &universal.Destination{SubDestination: &universal.Destination_RoutingAddress{RoutingAddress: routing}},
+			FromDestination: &universal.Destination{SubDestination: &universal.Destination_Domain{Domain: universal.Domain_DOMAIN_VEHICLE_SECURITY}},
+			Payload: &universal.RoutableMessage_ProtobufMessageAsBytes{ProtobufMessageAsBytes: must(proto.Marshal(&vcsec.FromVCSECMessage{
+				SubMessage: &vcsec.FromVCSECMessage_VehicleStatus{VehicleStatus: &vcsec.VehicleStatus{
+					VehicleLockState:   lock,
+					VehicleSleepStatus: vcsec.VehicleSleepStatus_E_VEHICLE_SLEEP_STATUS_ASLEEP,
+					ClosureStatuses:    &vcsec.ClosureStatuses{FrontDriverDoor: vcsec.ClosureState_E_CLOSURESTATE_CLOSED},
+				}},
+			}))},
+		}))
+	}
+
 	// Car's handshake reply: SessionInfo from the spec, signed with the spec's challenge.
 	encodedInfo := must(proto.Marshal(&signatures.SessionInfo{
 		Counter: 6, PublicKey: h(vehiclePub), Epoch: h(epochHex), ClockTime: 2650,
@@ -248,6 +274,10 @@ func main() {
 		{"RESPONSE", hex.EncodeToString(must(proto.Marshal(resp)))},
 		{"RESPONSE_PLAIN", hex.EncodeToString(respPlain)},
 		{"ADD_KEY", hex.EncodeToString(addKey)},
+		{"STATUS_REQ", hex.EncodeToString(statusReq)},
+		{"STATUS_LOCKED", hex.EncodeToString(statusReply(vcsec.VehicleLockState_E_VEHICLELOCKSTATE_LOCKED))},
+		{"STATUS_UNLOCKED", hex.EncodeToString(statusReply(vcsec.VehicleLockState_E_VEHICLELOCKSTATE_UNLOCKED))},
+		{"STATUS_SELECTIVE", hex.EncodeToString(statusReply(vcsec.VehicleLockState_E_VEHICLELOCKSTATE_SELECTIVE_UNLOCKED))},
 	} {
 		fmt.Printf("%s=%s\n", kv[0], kv[1])
 	}

@@ -4,6 +4,8 @@
 //	GET  /v1/status       signed → features + last known status (never wakes the car) + VIN
 //	POST /v1/commands     signed, body {"p":"cmd=lock"} → 202 {"job":"…"}
 //	GET  /v1/jobs/{id}    signed → {"s":state,"e":code,"st":status}
+//	POST /v1/events       signed, body {"p":"ev=unlock&at=<unix>"}: the watch reports a
+//	                      Bluetooth lock/unlock it did without the phone (log + email)
 package api
 
 import (
@@ -18,6 +20,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -145,6 +148,17 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		s.signed(w, r, body.P, func(w http.ResponseWriter, r *http.Request, dev *store.Device) {
 			s.command(w, r, dev, body.P)
+		})
+	case r.Method == http.MethodPost && r.URL.Path == "/v1/events":
+		var body struct {
+			P string `json:"p"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.P) > 128 {
+			fail(w, http.StatusBadRequest, "bad_request")
+			return
+		}
+		s.signed(w, r, body.P, func(w http.ResponseWriter, r *http.Request, dev *store.Device) {
+			s.event(w, r, dev, body.P)
 		})
 	case r.Method == http.MethodGet && jobPathRe.MatchString(r.URL.Path):
 		s.signed(w, r, "", s.job)
@@ -406,6 +420,49 @@ func (s *Server) command(w http.ResponseWriter, r *http.Request, dev *store.Devi
 	}
 	s.Log.Info("command accepted", "event", "command_accepted", "device", dev.ID, "cmd", spec.Name, "job", job.ID)
 	writeJSON(w, http.StatusAccepted, map[string]string{"job": job.ID})
+}
+
+// Bluetooth actions the watch may report. Reports only record and alert;
+// they never make the car do anything.
+var bleEvents = map[string]bool{"lock": true, "unlock": true}
+
+// MaxEventAge: older reports are refused (the watch keeps at most 20 anyway).
+const MaxEventAge = 14 * 24 * time.Hour
+
+// event records a lock/unlock the watch did directly over Bluetooth (no
+// phone, so the server didn't see it), and emails you about unlocks, so
+// every unlock still reaches you, just later.
+func (s *Server) event(w http.ResponseWriter, r *http.Request, dev *store.Device, payload string) {
+	ctx := r.Context()
+	vals, err := url.ParseQuery(payload)
+	if err != nil {
+		fail(w, http.StatusBadRequest, "bad_request")
+		return
+	}
+	ev := vals.Get("ev")
+	at, err := strconv.ParseInt(vals.Get("at"), 10, 64)
+	if !bleEvents[ev] || err != nil {
+		fail(w, http.StatusBadRequest, "bad_event")
+		return
+	}
+	when := time.Unix(at, 0).UTC()
+	now := s.now()
+	if when.After(now.Add(5*time.Minute)) || now.Sub(when) > MaxEventAge {
+		fail(w, http.StatusBadRequest, "bad_time")
+		return
+	}
+	if s.overLimit(ctx, dev.ID, "event", 60) {
+		fail(w, http.StatusTooManyRequests, "rate_limited")
+		return
+	}
+	s.Log.Info("bluetooth action reported", "event", "ble_action", "device", dev.ID, "cmd", ev,
+		"at", when.Format(time.RFC3339))
+	if ev == "unlock" {
+		_ = s.Notifier.Notify(ctx, "car unlocked by watch (Bluetooth)", fmt.Sprintf(
+			"Watch %s unlocked your car directly over Bluetooth at %s UTC (reported when it reconnected to the phone). "+
+				"If this wasn't you, delete the watch's key in the car: Controls > Locks.", dev.ID, when.Format("2006-01-02 15:04")))
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 func (s *Server) job(w http.ResponseWriter, r *http.Request, dev *store.Device) {

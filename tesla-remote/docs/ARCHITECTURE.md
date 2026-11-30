@@ -4,7 +4,7 @@
  Forerunner 970  ──Bluetooth──▶  Phone (Garmin Connect app)
    watch/                               │ HTTPS
                                         ▼
-           car.<domain>  (API Gateway in us-east-2: 5 routes, throttled, TLS 1.2+)
+           car.<domain>  (API Gateway in us-east-2: 6 routes, throttled, TLS 1.2+)
            • /v1/…  watch API     • /.well-known/…public-key.pem  for Tesla
                                         │
                            ┌────────────┴─────────────┐

@@ -231,6 +231,15 @@ func (t *tester) run(ctx context.Context, d *app.Deps) {
 	s, _ = t.send(ctx, "GET", "/v1/jobs/00000000000000000000000000000000", nil, t.signed(now, nonce(), "GET", "/v1/jobs/00000000000000000000000000000000", ""))
 	t.check("someone else's / missing job hidden", s == http.StatusNotFound, fmt.Sprint(s))
 
+	// Bluetooth reports (POST /v1/events) only log/alert, but must still be locked down.
+	ev := "ev=lock&at=" + fmt.Sprint(now)
+	s, _ = t.send(ctx, "POST", "/v1/events", cmdBody(ev), nil)
+	t.check("unsigned Bluetooth report refused", s == http.StatusUnauthorized, fmt.Sprint(s))
+	s, _ = t.send(ctx, "POST", "/v1/events", cmdBody("ev=honk&at="+fmt.Sprint(now)), t.signed(now, nonce(), "POST", "/v1/events", "ev=honk&at="+fmt.Sprint(now)))
+	t.check("Bluetooth report not on allow-list refused", s == http.StatusBadRequest, fmt.Sprint(s))
+	s, _ = t.send(ctx, "POST", "/v1/events", cmdBody("ev=unlock&at="+fmt.Sprint(now)), t.signed(now, nonce(), "POST", "/v1/events", ev))
+	t.check("Bluetooth report changed after signing refused", s == http.StatusUnauthorized, fmt.Sprint(s))
+
 	// 7. Revoke works instantly.
 	_ = d.Store.DeleteDevice(ctx, t.dev)
 	s, _ = t.send(ctx, "GET", "/v1/status", nil, t.signed(time.Now().Unix(), nonce(), "GET", "/v1/status", ""))

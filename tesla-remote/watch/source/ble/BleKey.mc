@@ -7,7 +7,8 @@ typedef BleStep as Method(step as Symbol) as Void;
 typedef BleDone as Method(ok as Boolean, code as String) as Void;
 
 // Phone-free lock/unlock: talks to the car directly over Bluetooth.
-// Actions:
+// Actions (one at a time, on one connection):
+//   :status          read the lock state (unsigned, read-only; works while the car sleeps)
 //   :lock / :unlock  handshake, then one encrypted command, then check the reply
 //   :addKey          ask the car to add this watch's key (you then tap the key card)
 //   :check           handshake only: is this watch's key on the car?
@@ -40,58 +41,129 @@ module BleKeyStore {
     }
 }
 
+// One Bluetooth connection to the car, shared by the whole app.
+// After an action it can stay connected for a short while ("warm"), so a
+// press right after opening the app acts at once. It never acts by itself:
+// every lock/unlock starts from a button press.
 class BleKey {
 
-    const TIMEOUT_MS = 25000;
-    const COMMAND_TTL_S = 15;
+    const CONNECT_MS = 20000;   // finding + connecting
+    const REPLY_MS = 8000;      // each answer from the car
+    const COMMAND_TTL_S = 15;   // a sent command is void after this
 
-    private var _action as Symbol;
     private var _vin as String;
-    private var _onStep as BleStep;
-    private var _onDone as BleDone;
     private var _link as TeslaBle;
-    private var _kp as Cryptography.KeyPair;
-    private var _pub as ByteArray;
+    private var _kp as Cryptography.KeyPair or Null = null;
+    private var _pub as ByteArray = []b;
     private var _session as TeslaSession;
     private var _uuid as ByteArray = []b;
     private var _routing as ByteArray = []b;
-    private var _phase as Symbol = :connecting;
-    private var _timer as Timer.Timer or Null = null;
-    private var _finished as Boolean = false;
 
-    function initialize(action as Symbol, vin as String, onStep as BleStep, onDone as BleDone) {
-        _action = action;
+    private var _connected as Boolean = false;
+    private var _connecting as Boolean = false;
+    private var _keepMs as Number = 0;
+    private var _idleTimer as Timer.Timer or Null = null;
+
+    // The action in progress (null = none).
+    private var _action as Symbol or Null = null;
+    private var _phase as Symbol = :none;
+    private var _onStep as BleStep or Null = null;
+    private var _onDone as BleDone or Null = null;
+    private var _timer as Timer.Timer or Null = null;
+    // One action may wait behind a :status read (e.g. you press Unlock while it reads).
+    private var _next as Array or Null = null;
+
+    function initialize(vin as String) {
         _vin = vin;
-        _onStep = onStep;
-        _onDone = onDone;
-        _kp = TeslaKey.loadOrCreate();
-        _pub = TeslaKey.publicRaw(_kp);
         _session = new TeslaSession(vin);
         _link = new TeslaBle(method(:onReady), method(:onMessage), method(:onLinkError));
     }
 
-    function start() as Void {
-        _onStep.invoke(:finding);
-        _timer = new Timer.Timer();
-        (_timer as Timer.Timer).start(method(:onTimeout), TIMEOUT_MS, false);
-        _link.start(TeslaProto.localName(_vin));
+    function vin() as String {
+        return _vin;
     }
 
+    function isBusy() as Boolean {
+        return _action != null;
+    }
+
+    function isConnected() as Boolean {
+        return _connected;
+    }
+
+    // Run one action. keepMs > 0: stay connected that long afterwards.
+    function run(action as Symbol, onStep as BleStep, onDone as BleDone, keepMs as Number) as Void {
+        if (_action != null) {
+            if (_action == :status && _next == null) {
+                _next = [action, onStep, onDone, keepMs];
+                return;
+            }
+            onDone.invoke(false, "busy");
+            return;
+        }
+        stopIdle();
+        _action = action;
+        _onStep = onStep;
+        _onDone = onDone;
+        _keepMs = keepMs;
+        if (action != :status && _kp == null) {
+            _kp = TeslaKey.loadOrCreate(); // makes the key on first setup
+            _pub = TeslaKey.publicRaw(_kp as Cryptography.KeyPair);
+        }
+        if (_connected) {
+            perform();
+        } else if (!_connecting) {
+            _connecting = true;
+            _phase = :connecting;
+            onStep.invoke(:finding);
+            startTimer(CONNECT_MS);
+            _link.start(TeslaProto.localName(_vin));
+        }
+    }
+
+    // BACK pressed: stop, and hang up (a command already sent may still happen).
     function cancel() as Void {
-        finish(false, "cancelled");
+        _next = null;
+        if (_action != null) {
+            finish(false, "cancelled");
+        }
+        close();
+    }
+
+    function close() as Void {
+        stopTimer();
+        stopIdle();
+        _connected = false;
+        _connecting = false;
+        _link.close();
     }
 
     function onReady() as Void {
-        if (_action == :addKey) {
-            _phase = :command;
+        _connecting = false;
+        _connected = true;
+        if (_action != null) {
+            perform();
+        }
+    }
+
+    private function perform() as Void {
+        var action = _action as Symbol;
+        _routing = Bytes.random(16);
+        _uuid = Bytes.random(16);
+        startTimer(REPLY_MS);
+        if (action == :addKey) {
+            _phase = :addKey;
             _link.sendThen(TeslaProto.addKeyRequest(_pub), method(:onAddKeySent));
             return;
         }
-        _onStep.invoke(:talking);
-        _routing = Bytes.random(16);
-        _uuid = Bytes.random(16);
-        _phase = :handshake;
-        _link.send(TeslaProto.sessionRequest(_pub, _routing, _uuid));
+        (_onStep as BleStep).invoke(:talking);
+        if (action == :status) {
+            _phase = :status;
+            _link.send(TeslaProto.statusRequest(_routing, _uuid));
+        } else {
+            _phase = :handshake;
+            _link.send(TeslaProto.sessionRequest(_pub, _routing, _uuid));
+        }
     }
 
     // The car now waits for a key-card tap; we can't see that from here.
@@ -101,7 +173,7 @@ class BleKey {
     }
 
     // A reply to us carries our request id, or at least our routing address.
-    // Anything else (e.g. a status broadcast) is ignored.
+    // Anything else (e.g. a broadcast) is ignored.
     private function isForUs(msg as Dictionary<Number, Number or ByteArray>) as Boolean {
         var replyTo = Pb.getBytes(msg, 50);
         if (replyTo != null) {
@@ -116,15 +188,22 @@ class BleKey {
     }
 
     function onMessage(message as ByteArray) as Void {
-        if (_phase == :connecting || _action == :addKey) {
+        if (_action == null || _phase == :connecting || _phase == :addKey) {
             return;
         }
         var msg = Pb.parse(message);
         if (msg == null || !isForUs(msg)) {
             return;
         }
+        if (_phase == :status) {
+            var lk = TeslaProto.lockState(message);
+            if (lk != null) {
+                finish(true, (lk as Boolean) ? "locked" : "unlocked");
+            }
+            return; // not the status yet: keep waiting
+        }
         if (_phase == :handshake) {
-            var err = _session.acceptSessionInfo(message, _kp, _uuid);
+            var err = _session.acceptSessionInfo(message, _kp as Cryptography.KeyPair, _uuid);
             if (err != null) {
                 if (_session.notPaired || "fault3".equals(err) || "fault4".equals(err)) {
                     BleKeyStore.setReady(false); // unknown / inactive key
@@ -141,6 +220,7 @@ class BleKey {
             var rke = _action == :unlock ? TeslaProto.RKE_UNLOCK : TeslaProto.RKE_LOCK;
             _uuid = Bytes.random(16);
             _phase = :command;
+            startTimer(REPLY_MS);
             _link.send(_session.command(TeslaProto.rkePlain(rke), _pub, _routing, _uuid,
                 Bytes.random(12), _session.carNow() + COMMAND_TTL_S));
         } else if (_phase == :command) {
@@ -154,24 +234,90 @@ class BleKey {
     }
 
     function onLinkError(code as String) as Void {
-        finish(false, code);
+        _connected = false;
+        _connecting = false;
+        stopIdle();
+        if (_action != null) {
+            finish(false, code);
+        }
     }
 
     function onTimeout() as Void {
         _timer = null;
-        finish(false, _phase == :connecting ? "not_found" : "timeout");
+        var connecting = _phase == :connecting;
+        if (connecting) {
+            close(); // stop scanning
+        }
+        finish(false, connecting ? "not_found" : "timeout");
     }
 
     private function finish(ok as Boolean, code as String) as Void {
-        if (_finished) {
+        if (_action == null) {
             return;
         }
-        _finished = true;
+        stopTimer();
+        var done = _onDone as BleDone;
+        _action = null;
+        _phase = :none;
+        _onStep = null;
+        _onDone = null;
+        var next = _next;
+        _next = null;
+        // Keep the connection only if it worked and someone asked to.
+        if (!ok || _keepMs <= 0) {
+            close();
+        } else if (_connected) {
+            _idleTimer = new Timer.Timer();
+            (_idleTimer as Timer.Timer).start(method(:onIdle), _keepMs, false);
+        }
+        done.invoke(ok, code);
+        if (next != null) {
+            var n = next as Array;
+            run(n[0] as Symbol, n[1] as BleStep, n[2] as BleDone, n[3] as Number);
+        }
+    }
+
+    function onIdle() as Void {
+        _idleTimer = null;
+        if (_action == null) {
+            close();
+        }
+    }
+
+    private function startTimer(ms as Number) as Void {
+        stopTimer();
+        _timer = new Timer.Timer();
+        (_timer as Timer.Timer).start(method(:onTimeout), ms, false);
+    }
+
+    private function stopTimer() as Void {
         if (_timer != null) {
             (_timer as Timer.Timer).stop();
             _timer = null;
         }
-        _link.close();
-        _onDone.invoke(ok, code);
     }
+
+    private function stopIdle() as Void {
+        if (_idleTimer != null) {
+            (_idleTimer as Timer.Timer).stop();
+            _idleTimer = null;
+        }
+    }
+}
+
+var gBle as BleKey or Null = null;
+
+// The shared connection for the saved car (null until the VIN is known).
+function bleKey() as BleKey or Null {
+    var vin = BleKeyStore.vin();
+    if (vin == null) {
+        return null;
+    }
+    if (gBle == null || !(gBle as BleKey).vin().equals(vin)) {
+        if (gBle != null) {
+            (gBle as BleKey).close();
+        }
+        gBle = new BleKey(vin as String);
+    }
+    return gBle;
 }

@@ -34,8 +34,15 @@ Every action works with the **buttons alone** (gloves, running) and with **touch
 | **Open charge port** | **Hold START** | Press and hold | Like unlock: a quick press isn't enough |
 | **Sending / Waking car** | **BACK** closes | Swipe right | The command still finishes; home refreshes when you return |
 | Anywhere | **BACK** | Swipe right | Go back / leave the app |
-| Phone out of reach, **Bluetooth key set up** | Same as above (button shows `· BT`); **DOWN** = Lock / Unlock menu | Same | Lock/unlock straight to the car over Bluetooth, no phone needed. See [docs/BLE.md](docs/BLE.md) |
-| Phone out of reach, no Bluetooth key | (greyed out: "Phone offline") | | Nothing is sent; the screen recovers by itself when the phone is back |
+| Phone out of reach, **Bluetooth key set up** | Same as above (button shows `· BT`); **DOWN** = list starting with Lock / Unlock · Bluetooth | Same | The watch first reads the real lock state from the car, then locks/unlocks straight over Bluetooth; the app closes after ✅. See [docs/BLE.md](docs/BLE.md) |
+| Phone out of reach, no Bluetooth key | (greyed out: "Needs phone") | | Nothing is sent |
+
+Without the phone, the watch always says so:
+- The bottom line shows ⌀ **No phone**; the line above shows how old the data is (or the lock state read over Bluetooth).
+- Phone-only features say **Needs phone** in the list; choosing one explains why instead of failing.
+- UP (refresh) says "Refresh needs phone" rather than doing nothing.
+- When the phone comes back: a green "Phone connected" and a fresh status.
+- Every failure screen shows the problem **and what to do** (e.g. "No phone · Bring your phone closer.").
 
 Built-in safety:
 - Pressing twice sends one command.

@@ -46,7 +46,9 @@ class SetupView extends WatchUi.View {
             WatchUi.switchToView(home, new HomeDelegate(home), WatchUi.SLIDE_LEFT);
             return;
         }
-        _msg = Errors.http(code, data) + "\n" + (WatchUi.loadResource(Rez.Strings.SetupRetry) as String);
+        // Code problems need a new code; anything else (no phone, no internet) just a retry.
+        var hint = (code == 400 || code == 403 || Errors.needsAction(code)) ? Errors.hint(code, data) : null;
+        _msg = Errors.http(code, data) + "\n" + (hint != null ? hint as String : WatchUi.loadResource(Rez.Strings.SetupRetry) as String);
         Commands.vibe(false);
         WatchUi.requestUpdate();
     }

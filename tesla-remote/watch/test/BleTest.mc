@@ -1,3 +1,4 @@
+import Toybox.Application;
 import Toybox.Cryptography;
 import Toybox.Lang;
 import Toybox.Test;
@@ -23,6 +24,10 @@ module BleVectors {
     const LOCK_MSG = "320208023a1212102c907bd76c640d360b3027dc7404efde9a03101588d5a30eabc6f8fc9a951b11f6fd11a003025202095d6a80010a430a4104b2b6bc68c2da0665ce656815594996c62394edd8bea905fe781a754fe6a845a714330902f225e9269d466e05b349981fda9d85cc23c6fb444aa73b629105dc6e2a390a104c463f9cc0d3d26906e982ed224adde6120c000102030405060708090a0b180825690a00002a10e37fde325106341756b4efe9845b7cc4";
     const RESPONSE = "321212102c907bd76c640d360b3027dc7404efde3a0208029203101588d5a30eabc6f8fc9a951b11f6fd11a003025202a2866a244a220a0c0b0a0908070605040302010010091a1078c55f4fca6b4f9544eddabe9774e509";
     const ADD_KEY = "0a52124e82014b32002a470a430a4104b2b6bc68c2da0665ce656815594996c62394edd8bea905fe781a754fe6a845a714330902f225e9269d466e05b349981fda9d85cc23c6fb444aa73b629105dc6e20031802"; // gitleaks:allow (public test vector)
+    const STATUS_REQ = "320208023a1212102c907bd76c640d360b3027dc7404efde9a03101588d5a30eabc6f8fc9a951b11f6fd1152020a00";
+    const STATUS_LOCKED = "321212102c907bd76c640d360b3027dc7404efde3a02080252080a060a0010011802";
+    const STATUS_UNLOCKED = "321212102c907bd76c640d360b3027dc7404efde3a02080252060a040a001802";
+    const STATUS_SELECTIVE = "321212102c907bd76c640d360b3027dc7404efde3a02080252080a060a0010031802";
 
     function clientKey() as Cryptography.KeyPair {
         return TeslaKey.fromPrivateLE(Bytes.reverse(Bytes.fromHex(CLIENT_PRIV_BE)));
@@ -186,5 +191,34 @@ function bleErrorsAreFriendly(logger as Logger) as Boolean {
     Test.assert(BleUi.error("timeout").find("(timeout)") != null); // link problems show the code
     Test.assert(BleUi.error("fault17").find("(fault17)") != null);
     Test.assert(BleUi.error("bad_signature").equals(BleUi.error("decode")));
+    return true;
+}
+
+(:test)
+function bleStatusRequestAndLockState(logger as Logger) as Boolean {
+    // Request bytes match Tesla's library (unsigned GET_STATUS).
+    Test.assertEqual(Bytes.toHex(TeslaProto.statusRequest(Bytes.fromHex(BleVectors.ROUTING), Bytes.fromHex(BleVectors.UUID))),
+        BleVectors.STATUS_REQ);
+    Test.assert(TeslaProto.lockState(Bytes.fromHex(BleVectors.STATUS_LOCKED)) == true);
+    Test.assert(TeslaProto.lockState(Bytes.fromHex(BleVectors.STATUS_UNLOCKED)) == false);
+    Test.assert(TeslaProto.lockState(Bytes.fromHex(BleVectors.STATUS_SELECTIVE)) == false); // some doors open = unlocked
+    // A command reply is not a status reply.
+    Test.assert(TeslaProto.lockState(Bytes.fromHex(BleVectors.SESSION_REPLY)) == null);
+    return true;
+}
+
+(:test)
+function bleLogKeepsLast20(logger as Logger) as Boolean {
+    Application.Storage.deleteValue(BleLog.KEY);
+    Test.assert(BleLog.nextPayload() == null);
+    for (var i = 0; i < 25; i++) {
+        BleLog.add(i % 2 == 0 ? :unlock : :lock);
+    }
+    Test.assertEqual(BleLog.entries().size(), 20);
+    var p = BleLog.nextPayload() as String;
+    Test.assert(p.find("ev=lock&at=") == 0); // oldest kept is #5 (odd → lock)
+    BleLog.dropFirst();
+    Test.assertEqual(BleLog.entries().size(), 19);
+    Application.Storage.deleteValue(BleLog.KEY);
     return true;
 }

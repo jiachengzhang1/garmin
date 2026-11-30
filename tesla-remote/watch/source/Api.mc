@@ -47,6 +47,11 @@ class ApiClient {
         send(Communications.HTTP_REQUEST_METHOD_POST, "POST", "/v1/commands", { "p" => payload }, payload, cb);
     }
 
+    // Reports a Bluetooth lock/unlock done without the phone: "ev=unlock&at=…".
+    function sendEvent(payload as String, cb as ApiCallback) as Void {
+        send(Communications.HTTP_REQUEST_METHOD_POST, "POST", "/v1/events", { "p" => payload }, payload, cb);
+    }
+
     function getJob(id as String, cb as ApiCallback) as Void {
         send(Communications.HTTP_REQUEST_METHOD_GET, "GET", "/v1/jobs/" + id, null, "", cb);
     }
@@ -117,16 +122,32 @@ class ApiClient {
     }
 }
 
-// Turns any failure into one short, plain-language message.
+// Turns any failure into plain words: a short title (fits one line on the
+// home screen) and, where it helps, a hint saying what to do about it.
 module Errors {
+
+    // The phone isn't there, or the Bluetooth link to it failed.
+    function isPhone(code as Number) as Boolean {
+        return code == Communications.BLE_CONNECTION_UNAVAILABLE || code == Communications.BLE_QUEUE_FULL ||
+               code == Communications.BLE_HOST_TIMEOUT || code == Communications.BLE_SERVER_TIMEOUT ||
+               code == Communications.BLE_ERROR || code == Communications.BLE_NO_DATA ||
+               code == Communications.BLE_REQUEST_CANCELLED || code == Communications.REQUEST_CONNECTION_DROPPED;
+    }
+
+    function str(id as ResourceId) as String {
+        return WatchUi.loadResource(id) as String;
+    }
 
     function http(code as Number, data as Dictionary or Null) as String {
         var e = (data != null && data["e"] instanceof String) ? data["e"] as String : "";
         var id = Rez.Strings.ErrUnknown;
-        if (code == Communications.BLE_CONNECTION_UNAVAILABLE || code == Communications.BLE_QUEUE_FULL) {
+        if (code == Communications.BLE_CONNECTION_UNAVAILABLE) {
             id = Rez.Strings.ErrNoPhone;
-        } else if (code == Communications.BLE_HOST_TIMEOUT || code == Communications.BLE_SERVER_TIMEOUT ||
-                   code == Communications.NETWORK_REQUEST_TIMED_OUT) {
+        } else if (code == Communications.BLE_HOST_TIMEOUT || code == Communications.BLE_SERVER_TIMEOUT) {
+            id = Rez.Strings.ErrPhoneSilent;
+        } else if (isPhone(code)) {
+            id = Rez.Strings.ErrPhoneLink;
+        } else if (code == Communications.NETWORK_REQUEST_TIMED_OUT) {
             id = Rez.Strings.ErrTimeout;
         } else if (code == Communications.SECURE_CONNECTION_REQUIRED) {
             id = Rez.Strings.ErrNeedHttps;
@@ -153,11 +174,42 @@ module Errors {
         } else if (code >= 500) {
             id = Rez.Strings.ErrServer;
         }
-        var text = WatchUi.loadResource(id) as String;
-        if (id == Rez.Strings.ErrUnknown) {
+        var text = str(id);
+        if (id == Rez.Strings.ErrUnknown || id == Rez.Strings.ErrPhoneLink) {
             text += " (" + code.toString() + ")"; // helps troubleshooting
         }
         return text;
+    }
+
+    // What to do about it, or null when the title says it all.
+    function hint(code as Number, data as Dictionary or Null) as String or Null {
+        var e = (data != null && data["e"] instanceof String) ? data["e"] as String : "";
+        var id = null;
+        if (code == Communications.BLE_CONNECTION_UNAVAILABLE) {
+            id = Rez.Strings.HintNoPhone;
+        } else if (code == Communications.BLE_HOST_TIMEOUT || code == Communications.BLE_SERVER_TIMEOUT) {
+            id = Rez.Strings.HintPhoneSilent;
+        } else if (isPhone(code)) {
+            id = Rez.Strings.HintRetry;
+        } else if (code == Communications.NETWORK_REQUEST_TIMED_OUT) {
+            id = Rez.Strings.HintInternet;
+        } else if (code == Communications.SECURE_CONNECTION_REQUIRED || code == ApiClient.ERR_NO_SERVER) {
+            id = Rez.Strings.HintServerUrl;
+        } else if (code == ApiClient.ERR_NOT_PAIRED || (code == 401 && !e.equals("clock"))) {
+            id = Rez.Strings.HintRePair;
+        } else if (code == 401) {
+            id = Rez.Strings.HintClock;
+        } else if (code == 403) {
+            id = (e.equals("bad_code") || e.equals("no_pairing")) ? Rez.Strings.HintNewCode
+                : (e.equals("locked") ? Rez.Strings.HintWait : Rez.Strings.HintDisabled);
+        } else if (code == 429) {
+            id = Rez.Strings.HintWait;
+        } else if (code >= 500) {
+            id = Rez.Strings.HintServer;
+        } else if (code != ApiClient.ERR_BUSY) {
+            id = Rez.Strings.HintRetry;
+        }
+        return id != null ? str(id as ResourceId) : null;
     }
 
     // Errors only you can fix (re-pair, settings, clock): keep them on screen.
@@ -182,6 +234,24 @@ module Errors {
         } else if (e.equals("expired")) {
             id = Rez.Strings.ErrExpired;
         }
-        return WatchUi.loadResource(id) as String;
+        return str(id);
+    }
+
+    function jobHint(e as String) as String {
+        var id = Rez.Strings.HintRefused;
+        if (e.equals("asleep")) {
+            id = Rez.Strings.HintAsleep;
+        } else if (e.equals("key_missing")) {
+            id = Rez.Strings.HintKeyMissing;
+        } else if (e.equals("tesla_auth")) {
+            id = Rez.Strings.HintTeslaAuth;
+        } else if (e.equals("maybe")) {
+            id = Rez.Strings.HintMaybe;
+        } else if (e.equals("disabled")) {
+            id = Rez.Strings.HintDisabled;
+        } else if (e.equals("expired")) {
+            id = Rez.Strings.HintExpired;
+        }
+        return str(id);
     }
 }

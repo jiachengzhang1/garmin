@@ -14,10 +14,14 @@ class HomeView extends WatchUi.View {
 
     var loading as Boolean = false;
     var message as String or Null = null;
+    private var _msgGood as Boolean = false; // good news (green) vs a problem (red)
     private var _msgTimer as Timer.Timer or Null = null;
     private var _phoneTimer as Timer.Timer or Null = null;
+    private var _lastPhone as Boolean = true;
     var hold as HoldTracker;
     private var _fetched as Boolean = false;
+    // Lock state read over Bluetooth (phone away): :none, :checking, :live, :away, :error
+    private var _bleState as Symbol = :none;
 
     function initialize() {
         View.initialize();
@@ -30,8 +34,15 @@ class HomeView extends WatchUi.View {
     }
 
     // sticky = stays until fixed (e.g. "needs re-pairing"): it needs you to act.
+    // Good news, e.g. "Phone connected". Disappears after 5 s.
+    function showGood(m as String) as Void {
+        showMessageFor(m, false);
+        _msgGood = true;
+    }
+
     function showMessageFor(m as String, sticky as Boolean) as Void {
         message = m;
+        _msgGood = false;
         if (_msgTimer != null) {
             (_msgTimer as Timer.Timer).stop();
             _msgTimer = null;
@@ -56,8 +67,10 @@ class HomeView extends WatchUi.View {
         hold.progress = 0.0;
         if (!_fetched || Commands.consumeStale()) {
             _fetched = true;
-            refresh();
+            refresh(false);
         }
+        checkCarOverBle();
+        watchPhone();
     }
 
     function onHide() as Void {
@@ -73,7 +86,15 @@ class HomeView extends WatchUi.View {
     }
 
     // Reads Tesla's cached copy via the server. Free of car wake-ups.
-    function refresh() as Void {
+    // userAsked: you pressed UP, so say so if it can't work right now.
+    function refresh(userAsked as Boolean) as Void {
+        if (!phoneOk()) {
+            if (userAsked) {
+                showMessage(WatchUi.loadResource(Rez.Strings.RefreshNeedsPhone) as String);
+                Commands.vibe(false);
+            }
+            return;
+        }
         if (getApi().isBusy()) {
             return;
         }
@@ -95,6 +116,7 @@ class HomeView extends WatchUi.View {
             if (data["vin"] instanceof String) {
                 BleKeyStore.saveVin(data["vin"] as String); // for Bluetooth lock/unlock
             }
+            bleLogSender().flush(); // Bluetooth locks/unlocks done while the phone was away
         } else if (code != Communications.BLE_CONNECTION_UNAVAILABLE) { // the button shows that one
             showMessageFor(Errors.http(code, data), Errors.needsAction(code));
         }
@@ -118,26 +140,75 @@ class HomeView extends WatchUi.View {
         return System.getDeviceSettings().phoneConnected;
     }
 
-    // While the phone is away, check every 3 s so the screen comes back by
-    // itself (and refreshes) when it reconnects. Only runs while the app is open.
+    // While this screen is open, look at the phone link every 3 s (a cheap
+    // flag read; the screen is only redrawn when it changes):
+    //   phone lost → "No phone" + read the lock state over Bluetooth
+    //   phone back → "Phone connected" + refresh
     function watchPhone() as Void {
-        if (phoneOk()) {
-            if (_phoneTimer != null) {
-                (_phoneTimer as Timer.Timer).stop();
-                _phoneTimer = null;
-                refresh();
-            }
-            return;
-        }
         if (_phoneTimer == null) {
             _phoneTimer = new Timer.Timer();
             (_phoneTimer as Timer.Timer).start(method(:onPhoneTick), 3000, true);
         }
+        onPhoneTick(); // also catches a change while another screen was open
     }
 
     function onPhoneTick() as Void {
-        if (phoneOk()) {
-            watchPhone();
+        var now = phoneOk();
+        if (now == _lastPhone) {
+            return;
+        }
+        _lastPhone = now;
+        if (now) {
+            _bleState = :none;
+            refresh(false); // (clears messages, so the good news goes after)
+            showGood(WatchUi.loadResource(Rez.Strings.PhoneBack) as String);
+        } else {
+            checkCarOverBle();
+        }
+        WatchUi.requestUpdate();
+    }
+
+    // Phone away: ask the car over Bluetooth whether it's locked (read-only,
+    // never wakes it), so the big button offers the right action. The
+    // connection then stays up 30 s, so a press acts at once.
+    function checkCarOverBle() as Void {
+        if (phoneOk() || !BleKeyStore.ready() || _bleState == :checking) {
+            return;
+        }
+        var k = bleKey();
+        if (k == null || (k as BleKey).isBusy()) {
+            return;
+        }
+        _bleState = :checking;
+        WatchUi.requestUpdate();
+        (k as BleKey).run(:status, method(:onBleStep), method(:onBleStatus), 30000);
+    }
+
+    // Phone away: where the screen's data comes from.
+    function awayLine() as String {
+        if (_bleState == :checking) {
+            return WatchUi.loadResource(Rez.Strings.BtStateChecking) as String;
+        } else if (_bleState == :live) {
+            return WatchUi.loadResource(Rez.Strings.BtStateLive) as String;
+        } else if (_bleState == :away) {
+            return WatchUi.loadResource(Rez.Strings.BtStateAway) as String;
+        }
+        var age = Cache.ageSeconds();
+        if (age != null && (age as Number) < 60) {
+            return WatchUi.loadResource(Rez.Strings.LastDataNow) as String;
+        }
+        return Lang.format(WatchUi.loadResource(Rez.Strings.LastData) as String, [Fmt.age(age)]);
+    }
+
+    function onBleStep(step as Symbol) as Void {
+    }
+
+    function onBleStatus(ok as Boolean, code as String) as Void {
+        if (ok) {
+            Cache.setLocked(code.equals("locked"));
+            _bleState = :live;
+        } else {
+            _bleState = code.equals("not_found") ? :away : :error;
         }
         WatchUi.requestUpdate();
     }
@@ -159,7 +230,8 @@ class HomeView extends WatchUi.View {
 
     function doPrimary() as Void {
         if (!canAct()) {
-            Commands.vibe(false); // the button already says "Phone offline"
+            showMessage(WatchUi.loadResource(Rez.Strings.BringPhone) as String);
+            Commands.vibe(false);
             return;
         }
         var ble = bluetooth();
@@ -210,7 +282,6 @@ class HomeView extends WatchUi.View {
         // Without the phone nothing can reach the car: the button says so
         // (greyed out) and the screen recovers by itself when it's back.
         var phone = phoneOk();
-        watchPhone();
 
         // Lock state: icon + word.
         if (locked != null) {
@@ -249,16 +320,28 @@ class HomeView extends WatchUi.View {
             dc.setColor(Graphics.COLOR_BLUE, Graphics.COLOR_TRANSPARENT);
             dc.drawText(cx, y, Graphics.FONT_XTINY, line, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         }
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.668, Graphics.FONT_XTINY,
-            Lang.format(WatchUi.loadResource(Rez.Strings.InsideOutside) as String, [Fmt.temp(Cache.float(st, "tin")), Fmt.temp(Cache.float(st, "tout"))]),
-            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        // The info line (widest spot above the button): a message (red problem /
+        // green good news), else temperatures, else (phone away) how fresh the screen is.
+        var info;
+        var infoColor = Graphics.COLOR_LT_GRAY;
+        if (message != null) {
+            info = message as String;
+            infoColor = _msgGood ? Graphics.COLOR_GREEN : Graphics.COLOR_RED;
+        } else if (phoneOk()) {
+            info = Lang.format(WatchUi.loadResource(Rez.Strings.InsideOutside) as String,
+                [Fmt.temp(Cache.float(st, "tin")), Fmt.temp(Cache.float(st, "tout"))]);
+        } else {
+            info = awayLine();
+        }
+        var infoFit = Graphics.fitTextToArea(info, Graphics.FONT_XTINY, (w * 0.8).toNumber(), (h * 0.1).toNumber(), true);
+        dc.setColor(infoColor, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, h * 0.668, Graphics.FONT_XTINY, infoFit, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
         // The one big action.
         var active = canAct();
         var label;
         if (!active) {
-            label = WatchUi.loadResource(Rez.Strings.ErrNoPhone) as String;
+            label = WatchUi.loadResource(Rez.Strings.NeedsPhone) as String;
         } else if (hold.isHolding()) {
             label = WatchUi.loadResource(Rez.Strings.KeepHolding) as String;
         } else if (wantsUnlock()) {
@@ -277,20 +360,30 @@ class HomeView extends WatchUi.View {
         dc.setColor(!active ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, by + bh / 2, Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
-        // Bottom line: error, loading, or data age.
+        // Bottom line: loading, "No phone", or the data's age.
         var bottom;
         var bottomColor = Graphics.COLOR_LT_GRAY;
-        if (message != null) {
-            bottom = message as String;
-            bottomColor = Graphics.COLOR_RED;
-        } else if (loading) {
+        var noPhoneIcon = false;
+        if (loading) {
             bottom = WatchUi.loadResource(Rez.Strings.Loading) as String;
+        } else if (!phone) {
+            // Everything shown is the last saved status; only lock/unlock can still work.
+            bottom = WatchUi.loadResource(Rez.Strings.ErrNoPhone) as String;
+            bottomColor = Graphics.COLOR_ORANGE;
+            noPhoneIcon = true;
         } else {
             bottom = Fmt.age(Cache.ageSeconds());
         }
         var fitted = Graphics.fitTextToArea(bottom, Graphics.FONT_XTINY, (w * 0.58).toNumber(), (h * 0.1).toNumber(), true);
+        var by2 = (h * 0.87).toNumber();
+        var tx = cx;
+        if (noPhoneIcon) {
+            var tw2 = dc.getTextWidthInPixels(fitted as String, Graphics.FONT_XTINY);
+            tx = cx + 12;
+            Draw.phone(dc, tx - tw2 / 2 - 17, by2, bottomColor, true);
+        }
         dc.setColor(bottomColor, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.87, Graphics.FONT_XTINY, fitted, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(tx, by2, Graphics.FONT_XTINY, fitted, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 }
 
@@ -377,7 +470,7 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
 
     // UP / swipe down: refresh (never wakes the car).
     function onPreviousPage() as Boolean {
-        _view.refresh();
+        _view.refresh(true);
         return true;
     }
 
@@ -386,13 +479,10 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
         return onMenu();
     }
 
-    // Without the phone, only the Bluetooth key menu makes sense.
+    // The same list with or without the phone; without it, phone-only
+    // features are marked "Needs phone" and Bluetooth lock/unlock come first.
     function onMenu() as Boolean {
-        if (_view.phoneOk()) {
-            Menus.openActions();
-        } else {
-            BleUi.openMenu();
-        }
+        Menus.openActions();
         return true;
     }
 }

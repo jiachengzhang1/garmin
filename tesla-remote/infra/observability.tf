@@ -13,7 +13,7 @@ locals {
     EOT
     "2-unlocks-and-alerts"         = <<-EOT
       fields @timestamp, subject, message, cmd, device
-      | filter event = "alert" or cmd = "unlock"
+      | filter event = "alert" or cmd = "unlock" or event = "ble_action"
       | sort @timestamp desc
       | limit 100
     EOT

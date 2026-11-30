@@ -35,6 +35,12 @@ type recNotifier struct {
 	msgs []string
 }
 
+func (n *recNotifier) count() int {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return len(n.msgs)
+}
+
 func (n *recNotifier) Notify(_ context.Context, subject, _ string) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -372,5 +378,51 @@ func TestStatusSendsVINOnlyToPairedWatch(t *testing.T) {
 	e.srv.ServeHTTP(rec, httptest.NewRequest("GET", "/v1/status", nil))
 	if rec.Code != http.StatusUnauthorized || strings.Contains(rec.Body.String(), "5YJ") {
 		t.Fatalf("unsigned: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// Bluetooth reports only log and alert: signed, allow-listed, sane times.
+func TestBluetoothEventReports(t *testing.T) {
+	e := newEnv(t, "lock")
+	e.pair()
+	at := func(d time.Duration) string { return strconv.FormatInt(e.now.Add(d).Unix(), 10) }
+	post := func(p string) (int, map[string]any) {
+		return e.do(e.signedReq("POST", "/v1/events", p, nonce()))
+	}
+
+	before := e.alerts.count()
+	if s, out := post("ev=unlock&at=" + at(-10*time.Minute)); s != http.StatusOK {
+		t.Fatalf("unlock report: %d %v", s, out)
+	}
+	if e.alerts.count() != before+1 {
+		t.Fatal("a Bluetooth unlock must email you")
+	}
+	if s, _ := post("ev=lock&at=" + at(-time.Minute)); s != http.StatusOK || e.alerts.count() != before+1 {
+		t.Fatal("a Bluetooth lock is logged, not emailed")
+	}
+
+	for name, p := range map[string]string{
+		"not on allow-list": "ev=honk&at=" + at(0),
+		"in the future":     "ev=unlock&at=" + at(time.Hour),
+		"too old":           "ev=unlock&at=" + at(-15*24*time.Hour),
+		"no time":           "ev=unlock",
+	} {
+		if s, _ := post(p); s != http.StatusBadRequest {
+			t.Errorf("%s: want 400, got %d", name, s)
+		}
+	}
+
+	// Unsigned, or the body swapped under a valid signature: refused.
+	req := httptest.NewRequest("POST", "/v1/events", strings.NewReader(`{"p":"ev=unlock&at=1"}`))
+	if s, _ := e.do(req); s != http.StatusUnauthorized {
+		t.Fatal("unsigned report must be refused")
+	}
+	swapped := e.signedReq("POST", "/v1/events", "ev=lock&at="+at(0), nonce())
+	swapped.Body = io.NopCloser(strings.NewReader(`{"p":"ev=unlock&at=` + at(0) + `"}`))
+	if s, _ := e.do(swapped); s != http.StatusUnauthorized {
+		t.Fatal("a report changed after signing must be refused")
+	}
+	if e.car.Executed != nil {
+		t.Fatal("a report must never make the car do anything")
 	}
 }

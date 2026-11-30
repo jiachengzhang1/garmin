@@ -34,7 +34,7 @@ Do these in order. Each step works even if the earlier ones fail.
 
 | # | Threat | Defenses |
 |---|---|---|
-| T1 | **A stranger on the internet calls the server** | Every request must be signed with a 32-byte secret only your watch has (HMAC-SHA256). The signature is checked in constant time. Only 5 routes exist (4 for the watch, 1 public-key file for Tesla); everything else is a 404 at the AWS edge. The default AWS URL is switched off; HTTPS only, TLS 1.2+. |
+| T1 | **A stranger on the internet calls the server** | Every request must be signed with a 32-byte secret only your watch has (HMAC-SHA256). The signature is checked in constant time. Only 6 routes exist (5 for the watch, 1 public-key file for Tesla); everything else is a 404 at the AWS edge. The default AWS URL is switched off; HTTPS only, TLS 1.2+. |
 | T2 | **Someone records a request and replays it** | Each request carries a one-time random number (nonce) that the server remembers, and a timestamp that must be within 60 s. A replay or an old request is refused. |
 | T3 | **Someone changes a recorded request** (e.g. lock → unlock) | The signature covers the method, path, time, nonce, device and command. Any change breaks it. |
 | T4 | **Someone guesses the pairing code** | The code is 6 digits and works **once**. It expires in 10 minutes and locks after 5 wrong tries. The edge throttles the pairing route to 1 request per 5 s. You get an email on lockout and on every new pairing. |
@@ -48,7 +48,7 @@ Do these in order. Each step works even if the earlier ones fail.
 | T12 | **Surprise bill from a flood** | Edge throttling (2 req/s); decrypted device secrets cached ~10 min so floods don't each cost a KMS call, a Lambda run limit, and a budget email at $3. |
 | T14 | **A command happens long after you asked** (e.g. unlock after you walked away) | Jobs must start within 30 s and reach the car within 90 s of the request, or they're cancelled ("Too slow to reach car. Nothing was done."). Duplicate background events can't run a command twice. |
 | T15 | **Someone edits the app settings on your phone** to point at their own server | The watch only talks to `https://` servers. Hold-to-unlock and the wrist check can only be changed in Garmin Connect, not on the watch. |
-| T16 | **The watch's Bluetooth key is abused** (phone-free lock/unlock, [docs/BLE.md](docs/BLE.md)) | Adding the key needs the key card tapped **inside** the car plus Confirm on the screen. Each command is encrypted, signed, counted and expires in 15 s (Tesla's own protocol, checked against Tesla's library in `watch/test/BleTest.mc`). The watch verifies the car's signature before sending anything. Same hold and wrist checks as the phone path. Kill switch: delete the key in the car (*Controls → Locks*). |
+| T16 | **The watch's Bluetooth key is abused** (phone-free lock/unlock, [docs/BLE.md](docs/BLE.md)) | Adding the key needs the key card tapped **inside** the car plus Confirm on the screen. Each command is encrypted, signed, counted and expires in 15 s (Tesla's own protocol, checked against Tesla's library in `watch/test/BleTest.mc`). The watch verifies the car's signature before sending anything. Same hold and wrist checks as the phone path. Kill switch: delete the key in the car (*Controls → Locks*). The lock-state read used for the screen is unsigned (as in Tesla's tool), so it can only change what's **shown**, never what's done. Bluetooth locks/unlocks are reported to the server later (`POST /v1/events`: signed, allow-list `lock`/`unlock`, time within 14 days, 60/hour); the server only logs and emails, it never acts on a report. |
 | T13 | **A watch clock that's wrong locks you out** | The server answers `clock` (not `auth`), and the watch says "Watch clock is off. Sync with phone." |
 
 ---
@@ -59,7 +59,7 @@ Do these in order. Each step works even if the earlier ones fail.
 |---|---|---|
 | **Flooding can block you for a while.** Anyone can flood the public API; the edge limit (2 req/s, shared) then answers you with "Too many commands" too. | Per-IP blocking needs AWS WAF on a REST API: about $5–10/month, double the whole budget. A flood can't make the car do anything. | The Tesla phone app and the key card always work. |
 | **The API function can read the Tesla login** (to show cached status), not just the worker. A full takeover of the API code could use the login. | Splitting it would need a third function. The API still can't read the car's private key, and without that key the car refuses commands. | Remove the key from the car (Locks screen). |
-| **The Bluetooth key is a full "driver" key, stored in the watch app's normal storage.** If someone copied it off the watch, special software could use it like a phone key (including driving). Bluetooth unlocks also send no email. | Tesla has no unlock-only role, and Garmin gives apps no secure key storage. Lock/unlock without a phone is the whole point. | Turn on **PIN to Drive**. Delete the key in the car if the watch is lost or serviced. |
+| **The Bluetooth key is a full "driver" key, stored in the watch app's normal storage.** If someone copied it off the watch, special software could use it like a phone key (including driving). The email for a Bluetooth unlock only arrives once the watch is back near its phone. | Tesla has no unlock-only role, and Garmin gives apps no secure key storage. Lock/unlock without a phone is the whole point. | Turn on **PIN to Drive**. Delete the key in the car if the watch is lost or serviced. |
 | **Holding the watch near its paired phone is enough to unlock** (with the wrist check on, it must also be worn). | Garmin watches have no PIN or biometric API for apps. | Hold-to-confirm, the instant unlock email, and `admin revoke`. |
 
 ---
@@ -77,7 +77,7 @@ The table above. ☐ Re-read it and check nothing about your setup is different.
 make check     # from the repo root: secret scan, tests (incl. break-in cases), gosec, govulncheck, checkov
 ```
 
-IAM Access Analyzer's account analyzer isn't available on the Free plan. Instead, after the first deploy, `make security` checks that the only public things are the 5 routes, and that the key file served is a public key only.
+IAM Access Analyzer's account analyzer isn't available on the Free plan. Instead, after the first deploy, `make security` checks that the only public things are the 6 routes, and that the key file served is a public key only.
 
 ### c. Two code reviews
 1. Claude Code's built-in `/security-review` on the repository.

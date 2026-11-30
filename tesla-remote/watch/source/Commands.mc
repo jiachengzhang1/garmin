@@ -2,6 +2,7 @@ import Toybox.Activity;
 import Toybox.Attention;
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.System;
 import Toybox.Time;
 import Toybox.Timer;
 import Toybox.WatchUi;
@@ -75,6 +76,7 @@ class CommandRunner {
     private var _cancelled as Boolean = false;
     private var _finished as Boolean = false;
     private var _onDone as DoneCallback or Null;
+    private var _phoneLost as Boolean = false;
 
     function initialize(payload as String, view as ProgressView, onDone as DoneCallback or Null) {
         _payload = payload;
@@ -96,7 +98,7 @@ class CommandRunner {
             _job = data["job"] as String;
             schedule();
         } else {
-            finish(false, Errors.http(code, data));
+            fail(Errors.http(code, data), Errors.hint(code, data), Errors.isPhone(code));
         }
     }
 
@@ -111,7 +113,11 @@ class CommandRunner {
             return;
         }
         if (Time.now().value() - _started > GIVE_UP_SEC) {
-            finish(false, WatchUi.loadResource(Rez.Strings.ErrGaveUp) as String);
+            if (_phoneLost && !System.getDeviceSettings().phoneConnected) {
+                fail(WatchUi.loadResource(Rez.Strings.ErrLostPhone) as String, WatchUi.loadResource(Rez.Strings.HintLostPhone) as String, true);
+            } else {
+                fail(WatchUi.loadResource(Rez.Strings.ErrGaveUp) as String, WatchUi.loadResource(Rez.Strings.HintGaveUp) as String, false);
+            }
             return;
         }
         getApi().getJob(_job as String, method(:onJob));
@@ -123,10 +129,17 @@ class CommandRunner {
         }
         if (code != 200 || data == null) {
             // A hiccup between watch and phone: keep trying until the deadline.
-            _view.setNote(Errors.http(code, data));
+            // The command itself is already with the server.
+            if (Errors.isPhone(code)) {
+                _phoneLost = true;
+                _view.setNote(WatchUi.loadResource(Rez.Strings.NotePhoneLost) as String);
+            } else {
+                _view.setNote(Errors.http(code, data));
+            }
             schedule();
             return;
         }
+        _phoneLost = false;
         _view.setNote(null);
         var s = data["s"] instanceof String ? data["s"] as String : "";
         if (s.equals("done")) {
@@ -135,11 +148,17 @@ class CommandRunner {
             }
             finish(true, null);
         } else if (s.equals("failed")) {
-            finish(false, Errors.job(data["e"] instanceof String ? data["e"] as String : ""));
+            var e = data["e"] instanceof String ? data["e"] as String : "";
+            fail(Errors.job(e), Errors.jobHint(e), false);
         } else {
             _view.setStep(s.equals("waking") ? ProgressView.STEP_WAKING : (s.equals("sending") ? ProgressView.STEP_TALKING : ProgressView.STEP_SENDING), null);
             schedule();
         }
+    }
+
+    function fail(title as String, hint as String or Null, phone as Boolean) as Void {
+        _view.setFailure(hint, phone);
+        finish(false, title);
     }
 
     function finish(ok as Boolean, msg as String or Null) as Void {
@@ -199,6 +218,8 @@ class ProgressView extends WatchUi.View {
     private var _step as Number = STEP_SENDING;
     private var _msg as String or Null = null;
     private var _note as String or Null = null;
+    private var _hint as String or Null = null;   // failure: what to do about it
+    private var _phoneIcon as Boolean = false;    // failure caused by the phone link
     private var _angle as Number = 0;
     private var _spin as Timer.Timer or Null = null;
 
@@ -239,6 +260,12 @@ class ProgressView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
+    // Call before setStep(STEP_FAILED, title).
+    function setFailure(hint as String or Null, phone as Boolean) as Void {
+        _hint = hint;
+        _phoneIcon = phone;
+    }
+
     function setNote(note as String or Null) as Void {
         _note = note;
         WatchUi.requestUpdate();
@@ -262,8 +289,20 @@ class ProgressView extends WatchUi.View {
             return;
         }
         if (_step == STEP_FAILED) {
-            Draw.cross(dc, cx, cy - 30, 30);
-            Draw.wrapped(dc, _msg != null ? _msg as String : "", Graphics.FONT_SMALL, (h * 0.68).toNumber(), (w * 0.75).toNumber(), Graphics.COLOR_WHITE);
+            // Icon (phone or ✗), the problem, then what to do about it.
+            if (_phoneIcon) {
+                Draw.bigPhone(dc, cx, (h * 0.4).toNumber(), true);
+            } else {
+                Draw.cross(dc, cx, (h * 0.4).toNumber(), 26);
+            }
+            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+            var title = Graphics.fitTextToArea(_msg != null ? _msg as String : "", Graphics.FONT_SMALL, (w * 0.8).toNumber(), (h * 0.12).toNumber(), true);
+            dc.drawText(cx, h * 0.6, Graphics.FONT_SMALL, title, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+            if (_hint != null) {
+                var hint = Graphics.fitTextToArea(_hint as String, Graphics.FONT_XTINY, (w * 0.66).toNumber(), (h * 0.17).toNumber(), true);
+                dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+                dc.drawText(cx, h * 0.76, Graphics.FONT_XTINY, hint, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+            }
             return;
         }
 

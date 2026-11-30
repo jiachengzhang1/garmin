@@ -1,5 +1,6 @@
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.System;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
@@ -18,6 +19,46 @@ module BleUi {
         var runner = new BleRunner(action, view);
         WatchUi.pushView(view, new ProgressDelegate(runner.method(:cancel)), WatchUi.SLIDE_UP);
         runner.start();
+    }
+
+    // Lock, or unlock after the safety checks (and the hold, if that's on).
+    // Used by the Actions and Bluetooth key menus.
+    function pick(action as Symbol, item as WatchUi.MenuItem) as Void {
+        if (action == :lock) {
+            run(:lock);
+            return;
+        }
+        var blocked = Commands.unlockBlocked();
+        if (blocked != null) {
+            item.setSubLabel(blocked as String);
+            WatchUi.requestUpdate();
+            Commands.vibe(false);
+        } else if (Settings.holdToUnlock()) {
+            var v = new HoldConfirmView(str(Rez.Strings.HoldToUnlock), new BleAction(:unlock).method(:go));
+            WatchUi.pushView(v, new HoldConfirmDelegate(v), WatchUi.SLIDE_LEFT);
+        } else {
+            run(:unlock);
+        }
+    }
+
+    // What to do about a Bluetooth error.
+    function hint(code as String) as String {
+        var id = Rez.Strings.HintBtLink;
+        if (code.equals("not_found")) {
+            id = Rez.Strings.HintBtNotFound;
+        } else if (code.equals("not_paired")) {
+            id = Rez.Strings.HintBtNotPaired;
+        } else if (code.equals("no_vin")) {
+            id = Rez.Strings.HintBtNoVin;
+        } else if (code.equals("rejected") || code.equals("fault7")) {
+            id = Rez.Strings.HintRefused;
+        } else if (code.equals("fault1")) {
+            id = Rez.Strings.HintRetry;
+        } else if (code.equals("bad_signature") || code.equals("key") || code.equals("uuid") ||
+                   code.equals("decode") || code.equals("missing")) {
+            id = Rez.Strings.HintBtCheck;
+        }
+        return str(id);
     }
 
     // Plain-words message for a Bluetooth error code.
@@ -53,6 +94,7 @@ module BleUi {
         } else {
             m.addItem(new WatchUi.MenuItem(str(Rez.Strings.BtSetUp), str(Rez.Strings.BtSetUpSub), :setup, null));
         }
+        m.addItem(new WatchUi.MenuItem(str(Rez.Strings.BtSafety), null, :safety, null));
         if (TeslaKey.exists()) {
             m.addItem(new WatchUi.MenuItem(str(Rez.Strings.BtRemove), str(Rez.Strings.BtRemoveSub), :forget, null));
         }
@@ -67,20 +109,11 @@ class BleMenuDelegate extends WatchUi.Menu2InputDelegate {
 
     function onSelect(item as WatchUi.MenuItem) as Void {
         var id = item.getId();
-        if (id == :lock) {
-            BleUi.run(:lock);
-        } else if (id == :unlock) {
-            var blocked = Commands.unlockBlocked();
-            if (blocked != null) {
-                item.setSubLabel(blocked as String);
-                WatchUi.requestUpdate();
-                Commands.vibe(false);
-            } else if (Settings.holdToUnlock()) {
-                var v = new HoldConfirmView(BleUi.str(Rez.Strings.HoldToUnlock), new BleAction(:unlock).method(:go));
-                WatchUi.pushView(v, new HoldConfirmDelegate(v), WatchUi.SLIDE_LEFT);
-            } else {
-                BleUi.run(:unlock);
-            }
+        if (id == :lock || id == :unlock) {
+            BleUi.pick(id as Symbol, item);
+        } else if (id == :safety) {
+            WatchUi.pushView(new InfoView(BleUi.str(Rez.Strings.BtSafety), BleUi.str(Rez.Strings.BtSafetyBody), false),
+                new WatchUi.BehaviorDelegate(), WatchUi.SLIDE_LEFT);
         } else if (id == :check || id == :setup) {
             var v = new BleSetupView(id == :check);
             WatchUi.pushView(v, new BleSetupDelegate(v), WatchUi.SLIDE_LEFT);
@@ -110,7 +143,7 @@ class BleForgetDelegate extends WatchUi.ConfirmationDelegate {
         if (response == WatchUi.CONFIRM_YES) {
             BleKeyStore.forget();
             // The car still lists the old key until you remove it there.
-            WatchUi.switchToView(new InfoView(BleUi.str(Rez.Strings.BtRemoved), BleUi.str(Rez.Strings.BtRemovedBody)),
+            WatchUi.switchToView(new InfoView(BleUi.str(Rez.Strings.BtRemoved), BleUi.str(Rez.Strings.BtRemovedBody), false),
                 new WatchUi.BehaviorDelegate(), WatchUi.SLIDE_LEFT);
             return true;
         }
@@ -118,15 +151,17 @@ class BleForgetDelegate extends WatchUi.ConfirmationDelegate {
     }
 }
 
-// Title + wrapped text. BACK closes it.
+// Title + wrapped text (with a "no phone" icon if asked). BACK closes it.
 class InfoView extends WatchUi.View {
     private var _title as String;
     private var _body as String;
+    private var _phoneIcon as Boolean;
 
-    function initialize(title as String, body as String) {
+    function initialize(title as String, body as String, phoneIcon as Boolean) {
         View.initialize();
         _title = title;
         _body = body;
+        _phoneIcon = phoneIcon;
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {
@@ -134,9 +169,12 @@ class InfoView extends WatchUi.View {
         var h = dc.getHeight();
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.clear();
-        dc.setColor(Graphics.COLOR_BLUE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(w / 2, h * 0.2, Graphics.FONT_SMALL, _title, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        Draw.wrapped(dc, _body, Graphics.FONT_XTINY, (h * 0.55).toNumber(), (w * 0.74).toNumber(), Graphics.COLOR_WHITE);
+        if (_phoneIcon) {
+            Draw.bigPhone(dc, w / 2, (h * 0.24).toNumber(), true);
+        }
+        dc.setColor(_phoneIcon ? Graphics.COLOR_ORANGE : Graphics.COLOR_BLUE, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(w / 2, _phoneIcon ? h * 0.44 : h * 0.2, Graphics.FONT_SMALL, _title, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        Draw.wrapped(dc, _body, Graphics.FONT_XTINY, (_phoneIcon ? h * 0.66 : h * 0.55).toNumber(), (w * 0.72).toNumber(), Graphics.COLOR_WHITE);
     }
 }
 
@@ -155,13 +193,14 @@ class BleRunner {
     }
 
     function start() as Void {
-        var vin = BleKeyStore.vin();
-        if (vin == null) {
+        var k = bleKey();
+        if (k == null) {
             onDone(false, "no_vin");
             return;
         }
-        _key = new BleKey(_action, vin as String, method(:onStep), method(:onDone));
-        (_key as BleKey).start();
+        _key = k;
+        // keep 0: the app closes after a success, so hang up when done.
+        (k as BleKey).run(_action, method(:onStep), method(:onDone), 0);
     }
 
     function onStep(step as Symbol) as Void {
@@ -177,12 +216,16 @@ class BleRunner {
         }
         if (ok) {
             Cache.setLocked(_action == :lock); // the car confirmed it
+            BleLog.add(_action);               // reported to your server when the phone is back
+        } else {
+            _view.setFailure(BleUi.hint(code), false);
         }
         _view.setStep(ok ? ProgressView.STEP_DONE : ProgressView.STEP_FAILED, ok ? null : BleUi.error(code));
         Commands.vibe(ok);
         if (ok) {
+            // Done: you're about to drive or run, so close the app (saves battery).
             _timer = new Timer.Timer();
-            (_timer as Timer.Timer).start(method(:close), 1200, false);
+            (_timer as Timer.Timer).start(method(:close), 1500, false);
         }
     }
 
@@ -190,7 +233,7 @@ class BleRunner {
         _timer = null;
         if (!_cancelled) {
             _cancelled = true;
-            WatchUi.popView(WatchUi.SLIDE_DOWN);
+            System.exit();
         }
     }
 
@@ -251,16 +294,16 @@ class BleSetupView extends WatchUi.View {
         if (state == WORKING || state == READY) {
             return;
         }
-        var vin = BleKeyStore.vin();
-        if (vin == null) {
+        var k = bleKey();
+        if (k == null) {
             fail(BleUi.str(Rez.Strings.BtErrNoVin));
             return;
         }
         state = WORKING;
         _note = BleUi.str(Rez.Strings.BtFinding);
         WatchUi.requestUpdate();
-        _key = new BleKey(_nextIsCheck ? :check : :addKey, vin as String, method(:onStep), method(:onDone));
-        (_key as BleKey).start();
+        _key = k; // set first: onDone can come back at once (e.g. "busy")
+        (k as BleKey).run(_nextIsCheck ? :check : :addKey, method(:onStep), method(:onDone), 0);
     }
 
     function onStep(step as Symbol) as Void {
@@ -327,7 +370,7 @@ class BleSetupView extends WatchUi.View {
         } else if (state == READY) {
             Draw.checkMark(dc, cx, (h * 0.4).toNumber(), 34);
             body = BleUi.str(Rez.Strings.BtAllSet);
-            hint = BleUi.str(Rez.Strings.BtPinTip);
+            hint = BleUi.str(Rez.Strings.BtNoPhoneInCar);
         } else {
             Draw.cross(dc, cx, (h * 0.33).toNumber(), 24);
             body = _note;

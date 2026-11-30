@@ -2,6 +2,23 @@
 
 Version numbers follow MAJOR.MINOR.PATCH.
 
+## 0.6.0 — 2026-11-30 (not yet deployed)
+- **Clear "no phone" signs everywhere.** Bottom line ⌀ "No phone"; the line above shows how old the
+  data is; phone-only features say "Needs phone" in the list and explain why when chosen; UP says
+  "Refresh needs phone"; the home screen notices the phone leaving/returning within 3 s ("Phone connected"
+  + fresh status).
+- **Friendlier errors:** every failure shows the problem plus what to do ("Phone didn't answer ·
+  Open Garmin Connect on the phone."), with a phone icon when the phone link is the cause. Losing
+  the phone mid-command says "Phone lost. Still trying…".
+- **Bluetooth, phone away:** reads the real lock state from the car when the app opens (read-only,
+  doesn't wake it), keeps the link 30 s so a press acts at once, and closes the app after ✅.
+  Lock/Unlock · Bluetooth at the top of the list.
+- **Bluetooth actions are reported** to the server when the phone is back (new signed route
+  `POST /v1/events`, log event `ble_action`, email for unlocks). Tested: signed only, allow-list,
+  time limits, a changed body is refused, never makes the car act.
+- Warning: never leave your phone in the car (setup screen, *Safety tips*, docs). Hot-key tip.
+- Infra: one new API Gateway route (needs `make deploy`).
+
 ## 0.5.0 — 2026-11-30 (not yet deployed)
 - **Phone-free lock/unlock over Bluetooth** ([docs/BLE.md](docs/BLE.md)). The watch becomes its own
   Tesla key (added once in the car with the key card) and talks to the car directly when the phone

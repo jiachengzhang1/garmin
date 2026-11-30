@@ -1,5 +1,6 @@
 import Toybox.Application;
 import Toybox.Lang;
+import Toybox.System;
 import Toybox.WatchUi;
 
 // Lists built fresh each time from the saved status and the enabled features.
@@ -13,22 +14,48 @@ module Menus {
         return str(b == true ? Rez.Strings.On : Rez.Strings.Off);
     }
 
+    function phoneOk() as Boolean {
+        return System.getDeviceSettings().phoneConnected;
+    }
+
+    // Without the phone: Bluetooth lock/unlock come first, and every
+    // phone-only feature says "Needs phone" (choosing it explains why).
     function openActions() as Void {
         var st = Cache.load();
+        var phone = phoneOk();
+        var needs = str(Rez.Strings.NeedsPhone);
         var m = new WatchUi.Menu2({ :title => str(Rez.Strings.Actions) });
+        if (!phone && BleKeyStore.ready()) {
+            m.addItem(new WatchUi.MenuItem(str(Rez.Strings.BtLockItem), null, :btLock, null));
+            m.addItem(new WatchUi.MenuItem(str(Rez.Strings.BtUnlockItem), Settings.holdToUnlock() ? str(Rez.Strings.HoldToConfirm) : null, :btUnlock, null));
+        }
         if (Settings.showClimate()) {
-            m.addItem(new WatchUi.MenuItem(str(Rez.Strings.Climate), onOff(Cache.bool(st, "cl")), :climate, null));
+            m.addItem(new WatchUi.MenuItem(str(Rez.Strings.Climate), phone ? onOff(Cache.bool(st, "cl")) : needs, :climate, null));
         }
         if (Settings.showCharging()) {
-            m.addItem(new WatchUi.MenuItem(str(Rez.Strings.ChargingMenu), chargeSub(st), :charging, null));
+            m.addItem(new WatchUi.MenuItem(str(Rez.Strings.ChargingMenu), phone ? chargeSub(st) : needs, :charging, null));
         }
         if (Settings.showSentry()) {
-            m.addItem(new WatchUi.ToggleMenuItem(str(Rez.Strings.SentryMode), null, :sentry, Cache.bool(st, "sen") == true, null));
+            if (phone) {
+                m.addItem(new WatchUi.ToggleMenuItem(str(Rez.Strings.SentryMode), null, :sentry, Cache.bool(st, "sen") == true, null));
+            } else {
+                m.addItem(new WatchUi.MenuItem(str(Rez.Strings.SentryMode), needs, :sentry, null));
+            }
         }
-        m.addItem(new WatchUi.MenuItem(str(Rez.Strings.RefreshLive), str(Rez.Strings.RefreshSub), :refresh, null));
+        m.addItem(new WatchUi.MenuItem(str(Rez.Strings.RefreshLive), phone ? str(Rez.Strings.RefreshSub) : needs, :refresh, null));
         m.addItem(new WatchUi.MenuItem(str(Rez.Strings.BtKey), str(BleKeyStore.ready() ? Rez.Strings.BtReady : Rez.Strings.BtNotSetUp), :ble, null));
         m.addItem(new WatchUi.MenuItem(str(Rez.Strings.WatchSettings), null, :settings, null));
         WatchUi.pushView(m, new ActionsDelegate(), WatchUi.SLIDE_UP);
+    }
+
+    // "Climate goes through your phone…" screen. A toggle flipped by the tap is put back.
+    function explainNeedsPhone(item as WatchUi.MenuItem) as Void {
+        if (item instanceof WatchUi.ToggleMenuItem) {
+            item.setEnabled(!item.isEnabled());
+        }
+        var body = Lang.format(str(BleKeyStore.ready() ? Rez.Strings.NeedsPhoneBodyBt : Rez.Strings.NeedsPhoneBody), [item.getLabel()]);
+        WatchUi.pushView(new InfoView(str(Rez.Strings.NeedsPhoneTitle), body, true), new WatchUi.BehaviorDelegate(), WatchUi.SLIDE_LEFT);
+        Commands.vibe(false);
     }
 
     function chargeSub(st as Dictionary or Null) as String {
@@ -132,6 +159,17 @@ class ActionsDelegate extends WatchUi.Menu2InputDelegate {
 
     function onSelect(item as WatchUi.MenuItem) as Void {
         var id = item.getId();
+        if (id == :btLock) {
+            BleUi.pick(:lock, item);
+            return;
+        } else if (id == :btUnlock) {
+            BleUi.pick(:unlock, item);
+            return;
+        }
+        if ((id == :climate || id == :charging || id == :sentry || id == :refresh) && !Menus.phoneOk()) {
+            Menus.explainNeedsPhone(item);
+            return;
+        }
         if (id == :climate) {
             Menus.openClimate();
         } else if (id == :charging) {

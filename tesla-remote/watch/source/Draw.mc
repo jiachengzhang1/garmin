@@ -16,6 +16,30 @@ module Draw {
         dc.setPenWidth(1);
     }
 
+    // Small phone outline (about 12×20 px); crossed = struck through (no phone).
+    function phone(dc as Graphics.Dc, cx as Number, cy as Number, color as Graphics.ColorType, crossed as Boolean) as Void {
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(2);
+        dc.drawRoundedRectangle(cx - 6, cy - 10, 12, 20, 3);
+        dc.drawLine(cx - 2, cy + 6, cx + 2, cy + 6);
+        if (crossed) {
+            dc.drawLine(cx - 9, cy + 10, cx + 9, cy - 10);
+        }
+        dc.setPenWidth(1);
+    }
+
+    // Bigger phone icon for full-screen messages.
+    function bigPhone(dc as Graphics.Dc, cx as Number, cy as Number, crossed as Boolean) as Void {
+        dc.setColor(Graphics.COLOR_ORANGE, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(5);
+        dc.drawRoundedRectangle(cx - 18, cy - 30, 36, 60, 8);
+        dc.drawLine(cx - 6, cy + 20, cx + 6, cy + 20);
+        if (crossed) {
+            dc.drawLine(cx - 28, cy + 30, cx + 28, cy - 30);
+        }
+        dc.setPenWidth(1);
+    }
+
     function checkMark(dc as Graphics.Dc, cx as Number, cy as Number, size as Number) as Void {
         dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(8);

@@ -44,6 +44,7 @@ Every log line is JSON with an `event` field:
 | `auth_probe` | Anonymous internet noise (no signature, unknown id) | No (dashboard only) |
 | `rate_limited` | Too many commands in an hour | Yes |
 | `device_paired` | A watch was paired | Yes |
+| `ble_action` | The watch locked/unlocked the car **over Bluetooth** (no phone); reported later, when the phone reconnected. `at` = when it happened | Unlock: yes |
 | `alert` | A copy of an email that was sent | (it is the email) |
 | `token_refreshed` / `token_refresh_failed` | Weekly Tesla login refresh | Only on failure |
 
