@@ -83,6 +83,29 @@ module Menus {
     }
 }
 
+// Keeps a menu switch honest: it shows `target` only if the command worked.
+// (A Menu2 toggle flips the moment you tap it, before the car has answered.)
+class ToggleSync {
+    private var _item as WatchUi.ToggleMenuItem;
+    private var _target as Boolean;
+
+    function initialize(item as WatchUi.ToggleMenuItem, target as Boolean) {
+        _item = item;
+        _target = target;
+    }
+
+    function done(ok as Boolean) as Void {
+        _item.setEnabled(ok ? _target : !_target);
+        WatchUi.requestUpdate();
+    }
+}
+
+function runToggle(item as WatchUi.MenuItem, onPayload as String, offPayload as String, title as String) as Void {
+    var t = item as WatchUi.ToggleMenuItem;
+    var on = t.isEnabled();
+    Commands.runThen(on ? onPayload : offPayload, title, new ToggleSync(t, on).method(:done));
+}
+
 class ActionsDelegate extends WatchUi.Menu2InputDelegate {
     function initialize() {
         Menu2InputDelegate.initialize();
@@ -95,8 +118,7 @@ class ActionsDelegate extends WatchUi.Menu2InputDelegate {
         } else if (id == :charging) {
             Menus.openCharging();
         } else if (id == :sentry) {
-            var on = (item as WatchUi.ToggleMenuItem).isEnabled();
-            Commands.run(on ? "cmd=sentry_on" : "cmd=sentry_off", Menus.str(Rez.Strings.SentryMode));
+            runToggle(item, "cmd=sentry_on", "cmd=sentry_off", Menus.str(Rez.Strings.SentryMode));
         } else if (id == :refresh) {
             Commands.run("cmd=refresh", Menus.str(Rez.Strings.RefreshLive));
         } else if (id == :settings) {
@@ -121,7 +143,7 @@ class ClimateDelegate extends WatchUi.Menu2InputDelegate {
         } else if (id == :cool) {
             Commands.run("cmd=preset_cool&t=" + t, title);
         } else if (id == :climate) {
-            Commands.run((item as WatchUi.ToggleMenuItem).isEnabled() ? "cmd=climate_on" : "cmd=climate_off", title);
+            runToggle(item, "cmd=climate_on", "cmd=climate_off", title);
         } else if (id == :temp) {
             var picker = new ValuePickerView(title, Settings.tempC(), 15.0, 28.0, 0.5, :temp);
             WatchUi.pushView(picker, new ValuePickerDelegate(picker), WatchUi.SLIDE_LEFT);
@@ -130,7 +152,7 @@ class ClimateDelegate extends WatchUi.Menu2InputDelegate {
         } else if (id == :seatP) {
             Menus.openSeat("p");
         } else if (id == :wheel) {
-            Commands.run("cmd=wheel_heat&on=" + ((item as WatchUi.ToggleMenuItem).isEnabled() ? "1" : "0"), title);
+            runToggle(item, "cmd=wheel_heat&on=1", "cmd=wheel_heat&on=0", title);
         }
     }
 }
@@ -164,13 +186,14 @@ class ChargeDelegate extends WatchUi.Menu2InputDelegate {
                 // Opening the port is a "hold to confirm" action. Undo the
                 // toggle's own flip until the command actually runs.
                 toggle.setEnabled(false);
-                var v = new HoldConfirmView(Menus.str(Rez.Strings.HoldToOpenPort), "cmd=charge_port_open", title);
+                var v = new HoldConfirmView(Menus.str(Rez.Strings.HoldToOpenPort), "cmd=charge_port_open", title,
+                    new ToggleSync(toggle, true).method(:done));
                 WatchUi.pushView(v, new HoldConfirmDelegate(v), WatchUi.SLIDE_LEFT);
             } else {
-                Commands.run("cmd=charge_port_close", title);
+                Commands.runThen("cmd=charge_port_close", title, new ToggleSync(toggle, false).method(:done));
             }
         } else if (id == :charge) {
-            Commands.run((item as WatchUi.ToggleMenuItem).isEnabled() ? "cmd=charge_start" : "cmd=charge_stop", title);
+            runToggle(item, "cmd=charge_start", "cmd=charge_stop", title);
         } else if (id == :limit) {
             var lim = Cache.num(Cache.load(), "lim");
             var picker = new ValuePickerView(title, lim != null ? lim.toFloat() : 80.0, 50.0, 100.0, 5.0, :limit);

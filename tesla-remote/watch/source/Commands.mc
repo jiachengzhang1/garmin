@@ -8,13 +8,30 @@ import Toybox.WatchUi;
 // Sending a command: the server answers at once with a job id and does the
 // slow part (waking the car) in the background. We check the job every 2 s and
 // show plain-language steps: Sending → Waking car → Talking to car → Done.
+typedef DoneCallback as Method(ok as Boolean) as Void;
+
+var gStatusStale as Boolean = false;
+
 module Commands {
 
+    // onDone (optional) hears whether it worked, e.g. to flip a menu toggle back.
     function run(payload as String, title as String) as Void {
+        runThen(payload, title, null);
+    }
+
+    function runThen(payload as String, title as String, onDone as DoneCallback or Null) as Void {
         var view = new ProgressView(title);
-        var runner = new CommandRunner(payload, view);
+        var runner = new CommandRunner(payload, view, onDone);
         WatchUi.pushView(view, new ProgressDelegate(runner), WatchUi.SLIDE_UP);
         runner.start();
+    }
+
+    // True once after a command ended without a fresh status (failed, or you
+    // closed the progress screen early): the home screen should refresh.
+    function consumeStale() as Boolean {
+        var s = gStatusStale;
+        gStatusStale = false;
+        return s;
     }
 
     function vibe(ok as Boolean) as Void {
@@ -40,10 +57,13 @@ class CommandRunner {
     private var _timer as Timer.Timer or Null = null;
     private var _started as Number = 0;
     private var _cancelled as Boolean = false;
+    private var _finished as Boolean = false;
+    private var _onDone as DoneCallback or Null;
 
-    function initialize(payload as String, view as ProgressView) {
+    function initialize(payload as String, view as ProgressView, onDone as DoneCallback or Null) {
         _payload = payload;
         _view = view;
+        _onDone = onDone;
     }
 
     function start() as Void {
@@ -108,6 +128,13 @@ class CommandRunner {
 
     function finish(ok as Boolean, msg as String or Null) as Void {
         stopTimer();
+        _finished = true;
+        if (!ok) {
+            gStatusStale = true;
+        }
+        if (_onDone != null) {
+            (_onDone as DoneCallback).invoke(ok);
+        }
         _view.setStep(ok ? ProgressView.STEP_DONE : ProgressView.STEP_FAILED, msg);
         Commands.vibe(ok);
         if (ok) {
@@ -126,6 +153,9 @@ class CommandRunner {
 
     // BACK: stop watching. The command itself still finishes on the server.
     function cancel() as Void {
+        if (!_finished) {
+            gStatusStale = true; // it may still complete on the server
+        }
         _cancelled = true;
         stopTimer();
         _view.stopSpinner();
@@ -256,7 +286,13 @@ class ProgressDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
+    // A START release left over from a hold (or an impatient double press)
+    // must not close this screen. Only BACK closes it.
     function onSelect() as Boolean {
-        return onBack();
+        return true;
+    }
+
+    function onKeyReleased(evt as WatchUi.KeyEvent) as Boolean {
+        return evt.getKey() == WatchUi.KEY_ENTER;
     }
 }

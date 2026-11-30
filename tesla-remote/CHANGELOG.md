@@ -2,6 +2,14 @@
 
 Version numbers follow MAJOR.MINOR.PATCH.
 
+## 0.4.1 — 2026-11-30 (not yet deployed)
+- Controls hardened and tested with the physical buttons in the simulator: a START release
+  after a hold no longer closes the progress screen; no stuck hold ring; screen taps are never
+  swallowed; key auto-repeat can't restart a hold; a hold only unlocks if the car is still
+  locked; double presses send one command; menu switches flip back if the command fails;
+  one request can wait for another; home refreshes after an early BACK.
+- README: controls table.
+
 ## 0.4.0 — 2026-11-30 (not yet deployed)
 - Watch app compiles under strict type checking (SDK 9.3.0, Forerunner 970); unit tests pass
   in the simulator, including the shared signing test vector.

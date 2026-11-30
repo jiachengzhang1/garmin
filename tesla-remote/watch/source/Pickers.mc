@@ -117,12 +117,14 @@ class HoldConfirmView extends WatchUi.View {
     private var _label as String;
     private var _payload as String;
     private var _title as String;
+    private var _onDone as DoneCallback or Null;
 
-    function initialize(label as String, payload as String, title as String) {
+    function initialize(label as String, payload as String, title as String, onDone as DoneCallback or Null) {
         View.initialize();
         _label = label;
         _payload = payload;
         _title = title;
+        _onDone = onDone;
         hold = new HoldTracker(method(:onDone));
     }
 
@@ -132,7 +134,7 @@ class HoldConfirmView extends WatchUi.View {
 
     function onDone() as Void {
         WatchUi.popView(WatchUi.SLIDE_RIGHT);
-        Commands.run(_payload, _title);
+        Commands.runThen(_payload, _title, _onDone);
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {
@@ -146,7 +148,6 @@ class HoldConfirmView extends WatchUi.View {
 class HoldConfirmDelegate extends WatchUi.BehaviorDelegate {
 
     private var _view as HoldConfirmView;
-    private var _enterHandled as Boolean = false;
 
     function initialize(view as HoldConfirmView) {
         BehaviorDelegate.initialize();
@@ -155,8 +156,9 @@ class HoldConfirmDelegate extends WatchUi.BehaviorDelegate {
 
     function onKeyPressed(evt as WatchUi.KeyEvent) as Boolean {
         if (evt.getKey() == WatchUi.KEY_ENTER) {
-            _enterHandled = true;
-            _view.hold.begin();
+            if (!_view.hold.isHolding()) { // ignore key auto-repeat
+                _view.hold.begin();
+            }
             return true;
         }
         return false;
@@ -171,9 +173,6 @@ class HoldConfirmDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onSelect() as Boolean {
-        if (_enterHandled) {
-            _enterHandled = false;
-        }
         return true; // a quick tap/press is not enough
     }
 

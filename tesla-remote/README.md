@@ -19,6 +19,27 @@ Forerunner 970 simulator, against the local pretend car:
 |---|---|---|---|---|---|
 | ![home](docs/screenshots/1-home.jpg) | ![actions](docs/screenshots/2-actions.jpg) | ![climate](docs/screenshots/3-climate.jpg) | ![sending](docs/screenshots/4-sending.jpg) | ![done](docs/screenshots/5-done.jpg) | ![unlocked](docs/screenshots/6-unlocked.jpg) |
 
+## Controls
+
+Every action works with the **buttons alone** (gloves, running) and with **touch**.
+
+| Screen | Button | Touch | What happens |
+|---|---|---|---|
+| **Home**, car locked | **Hold START** (~1 s; an orange ring fills) | Press and hold the screen | Unlock. A quick press only shows a hint. |
+| **Home**, car unlocked | Press **START** | Tap the screen | Lock |
+| **Home** | **UP** | Swipe down | Refresh the status (never wakes the car) |
+| **Home** | **DOWN**, or hold **UP** | Swipe up | Action list (Climate, Charging, Sentry, Refresh from car, Settings) |
+| **Lists** | **UP / DOWN** move, **START** choose | Swipe, tap | Switches flip back by themselves if the car didn't do it |
+| **Temperature / charge limit** | **UP / DOWN** change, **START** set | Tap top (+), bottom (-), middle (set) | |
+| **Open charge port** | **Hold START** | Press and hold | Like unlock: a quick press isn't enough |
+| **Sending / Waking car** | **BACK** closes | Swipe right | The command still finishes; home refreshes when you return |
+| Anywhere | **BACK** | Swipe right | Go back / leave the app |
+
+Built-in safety:
+- Pressing twice sends one command.
+- A hold that finishes after the car's state changed does nothing, rather than the opposite action.
+- A request waits its turn instead of failing.
+
 ## Folders
 
 | Folder | What's inside |

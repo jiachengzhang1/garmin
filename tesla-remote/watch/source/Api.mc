@@ -26,6 +26,9 @@ class ApiClient {
     static const ERR_NOT_PAIRED = -9003;
 
     private var _cb as ApiCallback or Null;
+    // One request may wait while another is in flight (e.g. you press Lock
+    // while the status is still loading). It is signed when actually sent.
+    private var _queued as Array or Null = null;
 
     function initialize() {
         _cb = null;
@@ -57,7 +60,11 @@ class ApiClient {
                           params as Dictionary or Null, signPayload as String or Null,
                           cb as ApiCallback) as Void {
         if (_cb != null) {
-            cb.invoke(ERR_BUSY, null);
+            if (_queued == null) {
+                _queued = [httpMethod, methodName, path, params, signPayload, cb];
+            } else {
+                cb.invoke(ERR_BUSY, null);
+            }
             return;
         }
         if (!System.getDeviceSettings().phoneConnected) {
@@ -101,6 +108,12 @@ class ApiClient {
         if (cb != null) {
             cb.invoke(code, (data instanceof Dictionary) ? data as Dictionary<Object, Object> : null);
         }
+        if (_cb == null && _queued != null) {
+            var q = _queued as Array;
+            _queued = null;
+            send(q[0] as Communications.HttpRequestMethod, q[1] as String, q[2] as String,
+                 q[3] as Dictionary or Null, q[4] as String or Null, q[5] as ApiCallback);
+        }
     }
 }
 
@@ -117,6 +130,8 @@ module Errors {
             id = Rez.Strings.ErrTimeout;
         } else if (code == Communications.SECURE_CONNECTION_REQUIRED) {
             id = Rez.Strings.ErrNeedHttps;
+        } else if (code == ApiClient.ERR_BUSY) {
+            id = Rez.Strings.ErrBusy;
         } else if (code == ApiClient.ERR_NO_SERVER) {
             id = Rez.Strings.ErrNoServer;
         } else if (code == ApiClient.ERR_NOT_PAIRED) {

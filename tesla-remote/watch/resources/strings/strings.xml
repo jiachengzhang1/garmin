@@ -9,6 +9,7 @@
     <string id="PressToUnlock">Unlock</string>
     <string id="PressToLock">Lock</string>
     <string id="KeepHolding">Keep holding…</string>
+    <string id="HoldLonger">Hold a bit longer</string>
     <string id="UpdatedAgo" scope="glance">$1$ ago</string>
     <string id="JustNow" scope="glance">Just now</string>
     <string id="NoData" scope="glance">No status yet</string>
@@ -88,6 +89,7 @@
     <string id="ErrBadCode">Wrong pairing code</string>
     <string id="ErrPairLocked">Too many tries. Make a new code.</string>
     <string id="ErrNoPairing">Code expired. Make a new code.</string>
+    <string id="ErrBusy">Busy. Try again in a moment.</string>
     <string id="ErrNeedHttps">Server must use https://</string>
     <string id="ErrNoServer">Set Server URL (https://…) in app settings</string>
     <string id="ErrGaveUp">Still running. Check again soon.</string>

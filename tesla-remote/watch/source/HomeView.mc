@@ -42,7 +42,10 @@ class HomeView extends WatchUi.View {
 
     function onShow() as Void {
         message = null;
-        if (!_fetched) {
+        // Coming back from another screen: never leave a half-drawn hold ring.
+        hold.stop();
+        hold.progress = 0.0;
+        if (!_fetched || Commands.consumeStale()) {
             _fetched = true;
             refresh();
         }
@@ -122,8 +125,12 @@ class HomeView extends WatchUi.View {
         }
     }
 
+    // The hold finished. Only unlock if the car is STILL locked: if a status
+    // update changed things mid-hold, do nothing rather than the opposite.
     function onHoldDone() as Void {
-        doPrimary();
+        if (wantsUnlock()) {
+            doPrimary();
+        }
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {
@@ -228,23 +235,36 @@ class HomeView extends WatchUi.View {
 
 class HomeDelegate extends WatchUi.BehaviorDelegate {
 
+    // START presses also produce a "select" event; taps on the screen produce
+    // only "select". A select within this window after a START event is the
+    // same press and is ignored.
+    const SAME_PRESS_MS = 600;
+
     private var _view as HomeView;
-    private var _enterHandled as Boolean = false;
+    private var _lastStartMs as Number = -100000;
 
     function initialize(view as HomeView) {
         BehaviorDelegate.initialize();
         _view = view;
     }
 
-    // START button: press-and-hold handling (buttons).
+    private function needsHold() as Boolean {
+        return _view.wantsUnlock() && _view.unlockNeedsHold();
+    }
+
+    // START pressed: begin the hold for unlock (lock happens on release).
     function onKeyPressed(evt as WatchUi.KeyEvent) as Boolean {
         if (evt.getKey() != WatchUi.KEY_ENTER) {
             return false;
         }
-        _enterHandled = true;
-        if (_view.wantsUnlock() && _view.unlockNeedsHold()) {
-            if (_view.unlockBlocked() != null) {
-                _view.doPrimary(); // shows why
+        _lastStartMs = System.getTimer();
+        if (_view.hold.isHolding()) {
+            return true; // key auto-repeat while held: keep the hold going
+        }
+        if (needsHold()) {
+            var blocked = _view.unlockBlocked();
+            if (blocked != null) {
+                _view.showMessage(blocked as String);
                 return true;
             }
             _view.hold.begin();
@@ -257,24 +277,24 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
         if (evt.getKey() != WatchUi.KEY_ENTER) {
             return false;
         }
+        _lastStartMs = System.getTimer();
         if (_view.hold.isHolding()) {
             if (!_view.hold.end()) {
-                _view.showMessage(WatchUi.loadResource(Rez.Strings.HoldToUnlock) as String);
+                _view.showMessage(WatchUi.loadResource(Rez.Strings.HoldLonger) as String);
             }
-        } else if (!(_view.wantsUnlock() && _view.unlockNeedsHold()) && _view.hold.progress == 0.0) {
-            _view.doPrimary();
+        } else if (_view.hold.progress == 0.0 && !needsHold()) {
+            _view.doPrimary(); // Lock (or Unlock when hold is switched off)
         }
         _view.hold.progress = 0.0;
         return true;
     }
 
-    // Touch tap on the screen (also fired after START; ignored then).
+    // Screen tap. (Also fired by START; ignored then, see SAME_PRESS_MS.)
     function onSelect() as Boolean {
-        if (_enterHandled) {
-            _enterHandled = false;
+        if (System.getTimer() - _lastStartMs < SAME_PRESS_MS) {
             return true;
         }
-        if (_view.wantsUnlock() && _view.unlockNeedsHold()) {
+        if (needsHold()) {
             _view.showMessage(WatchUi.loadResource(Rez.Strings.TouchHoldToUnlock) as String);
             return true;
         }
@@ -291,11 +311,13 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
         return false;
     }
 
+    // UP / swipe down: refresh (never wakes the car).
     function onPreviousPage() as Boolean {
         _view.refresh();
         return true;
     }
 
+    // DOWN / swipe up, or hold UP (menu): more actions.
     function onNextPage() as Boolean {
         return onMenu();
     }
