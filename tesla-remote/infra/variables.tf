@@ -5,7 +5,7 @@ variable "region" {
 }
 
 variable "domain" {
-  description = "Your domain, registered at Cloudflare, e.g. example.com. AWS only manages <app_subdomain>.<domain>; the rest stays at Cloudflare."
+  description = "Your domain, registered and with DNS at Cloudflare, e.g. example.com. The app lives at <app_subdomain>.<domain>."
   type        = string
   validation {
     condition     = can(regex("^[a-z0-9-]+(\\.[a-z0-9-]+)+$", var.domain))

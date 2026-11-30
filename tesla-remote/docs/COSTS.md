@@ -1,14 +1,13 @@
 # What it costs
 
-**Budget: under $5/month. Expected: about $2.85/month, domain included.**
+**Budget: under $5/month. Expected: about $2.35/month, domain included.**
 
 ## Monthly estimate (one user, normal daily use)
 
 | Item | $/month | Notes |
 |---|---:|---|
 | KMS key | 1.00 | One key encrypts everything. Requests stay inside the 20,000/month free tier. |
-| Domain (.com at Cloudflare) | ~0.90 | About $10.50/year at cost, with free DNS. Paid to Cloudflare, not AWS. |
-| Route 53 zone for `car.<domain>` | 0.50 | Only the `car.` part is handed to AWS. |
+| Domain (.com at Cloudflare) | ~0.90 | About $10.50/year at cost. DNS is free at Cloudflare (no Route 53). Paid to Cloudflare, not AWS. |
 | Secrets Manager | 0.40 | One secret (Tesla client secret + car key). |
 | Lambda | 0 | Always-free tier: 1M requests/month. You'll use about 3,000. |
 | API Gateway (HTTP API) | ~0.01 | $1 per million requests. |
@@ -17,9 +16,9 @@
 | CloudWatch alarms (6) + dashboard (1) | 0 | 10 alarms and 3 dashboards are free. |
 | SNS email alerts | 0 | 1,000 emails/month free. |
 | CloudTrail, Budgets | ~0.01 | First trail is free; 2 budgets are free. |
-| **AWS total** | **~1.95** | |
+| **AWS total** | **~1.45** | |
 | **Tesla Fleet API** | **0** | Covered by Tesla's $10/month credit (see below). |
-| **Everything** | **~2.85** | |
+| **Everything** | **~2.35** | |
 
 ### Tesla API: why it stays free
 
@@ -54,4 +53,4 @@ Example: 5 app opens and 4 commands a day, every day, comes to about **$5.70/mon
 
 Both are optional; the current setup is already under budget.
 
-> **Your project is on AWS's Free plan with $100 of credits until 30 May 2027.** At about $2/month for AWS, the credits cover all of it (the domain may be billed separately). Check what's left: `aws freetier get-account-plan-state --profile garmin --region us-east-1`.
+> **Your project is on AWS's Free plan with $100 of credits until 30 May 2027.** At about $1.50/month for AWS, the credits cover all of it (the domain may be billed separately). Check what's left: `aws freetier get-account-plan-state --profile garmin --region us-east-1`.

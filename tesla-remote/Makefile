@@ -17,8 +17,8 @@ help:
 	@echo "Everyday"
 	@echo "  make check           run every local check (same as GitHub Actions)"
 	@echo "  make local           local server with a PRETEND car, for the watch simulator"
-	@echo "  make dns             (first time) create car.<domain> zone, print Cloudflare NS records"
-	@echo "  make dns-check       check Cloudflare hands car.<domain> to AWS"
+	@echo "  make dns             (first time) request HTTPS cert, print Cloudflare record 1"
+	@echo "  make dns-check       check the certificate and the car record"
 	@echo "  make deploy          build the server and apply Terraform"
 	@echo "  make admin ARGS=...  admin tool, e.g. ARGS=pair, ARGS=devices, ARGS='test-command lock'"
 	@echo "Logs (SINCE=1h|24h|7d, default 24h)"
@@ -40,21 +40,26 @@ test:
 local:
 	$(MAKE) -C server local
 
-# Step 1 of going live: create the DNS zone for car.<domain> and print the
-# 4 NS records to add in Cloudflare. Then `make dns-check` until it says OK.
+# Going live, step 1: ask AWS for the HTTPS certificate and print the record
+# to add in Cloudflare (record 1). Then `make dns-check`, then `make deploy`.
 dns:
-	$(WITH_AWS) terraform -chdir=infra apply -target=aws_route53_zone.app
-	@$(WITH_AWS) terraform -chdir=infra output -raw cloudflare_ns_records; echo
+	$(WITH_AWS) terraform -chdir=infra apply -target=aws_acm_certificate.api
+	@echo; $(WITH_AWS) terraform -chdir=infra output -raw cloudflare_cert_record; echo
 
+# Shows whether AWS issued the certificate (record 1) and whether
+# car.<domain> points at AWS (record 2, added after `make deploy`).
 dns-check:
 	@d="$$($(WITH_AWS) terraform -chdir=infra output -raw app_domain)"; \
-	got="$$(dig +short NS "$$d" @1.1.1.1 | sort)"; \
-	if [[ -n "$$got" ]] && echo "$$got" | grep -q awsdns; then echo "OK: $$d is handed to AWS:"; echo "$$got"; \
-	else echo "Not yet: $$d has no AWS nameservers (DNS changes can take a few minutes)."; fi
+	cert="$$(aws acm list-certificates --query "CertificateSummaryList[?DomainName=='$$d'].Status | [0]" --output text 2>/dev/null)"; \
+	cname="$$(dig +short CNAME "$$d" @1.1.1.1)"; \
+	echo "HTTPS certificate for $$d: $${cert:-not requested yet}  (want ISSUED)"; \
+	if echo "$$cname" | grep -q execute-api; then echo "car record: OK → $$cname"; \
+	else echo "car record: not set yet (added after make deploy)"; fi
 
 deploy:
 	$(MAKE) -C server build
 	$(WITH_AWS) terraform -chdir=infra apply
+	@echo; $(WITH_AWS) terraform -chdir=infra output -raw cloudflare_car_record; echo
 
 admin:
 	cd server && $(WITH_ENV) go run ./cmd/admin $(ARGS)

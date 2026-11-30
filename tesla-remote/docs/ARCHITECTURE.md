@@ -56,7 +56,7 @@
 | Tesla tokens in DynamoDB (sealed with KMS), not Secrets Manager | The refresh token is **single-use**. DynamoDB's conditional write makes the swap safe when two copies run at once. |
 | HMAC signature instead of an AWS authorizer | A watch can't do AWS SigV4. A per-device HMAC with nonce and timestamp is simple and strong. |
 | One KMS key, encryption context `app=tesla-remote` + `purpose` | Each Lambda role can open only the kinds of secrets it needs. |
-| Domain at Cloudflare; only `car.<domain>` handed to AWS (4 NS records) | Cheapest at-cost `.com`, free DNS, and the domain doesn't depend on this AWS project. AWS fully manages `car.` (certificate, records). |
+| Domain + DNS at Cloudflare (2 CNAME records, DNS only), no Route 53 | Cheapest at-cost `.com`, free DNS + DNSSEC, and the domain doesn't depend on this AWS project. Records are added by hand once, so Terraform needs no Cloudflare access key (one less secret). |
 | Public key served by the API itself, all in us-east-2 | Your AWS project only allows one Region. This also removes CloudFront, an S3 bucket and a us-east-1 certificate: fewer parts, one domain. |
 
 ## Energy and cost

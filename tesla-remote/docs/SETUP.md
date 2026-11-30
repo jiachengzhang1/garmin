@@ -23,7 +23,8 @@ About an hour, mostly clicking. Do the steps in order. Each step ends with a ✅
 3. **Domain:** buy a `.com` at [Cloudflare Registrar](https://dash.cloudflare.com/) (about $10.50/yr, at cost; free DNS).
    - Turn on two-step sign-in for your Cloudflare account.
    - Keep the domain locked (Cloudflare's default).
-   - The domain stays at Cloudflare. Only `car.<your domain>` is handed to AWS in step 2.
+   - Your domain and its DNS stay at Cloudflare. In step 2 you add 2 records so `car.<your domain>` reaches AWS.
+   - Recommended: *Cloudflare → your domain → DNS → Settings → DNSSEC → Enable* (free, protects your DNS from tampering).
 4. **Tesla developer account:** <https://developer.tesla.com> → sign in with your Tesla account → *Create application*.
    - **Name:** anything, e.g. "My watch remote"
    - **Allowed origin:** `https://car.<your domain>`
@@ -73,40 +74,47 @@ open -e terraform.tfvars        # domain (e.g. example.com), Tesla Client ID, VI
 cd ..
 ```
 
-**Hand `car.<your domain>` to AWS** (once):
+**Connect `car.<your domain>` (2 records in Cloudflare, once).**
+
+First, ask AWS for the HTTPS certificate:
 
 ```bash
 make dns
 ```
 
-It creates a small DNS zone for `car.<your domain>` and prints 4 nameservers. In **Cloudflare → your domain → DNS → Records**, add 4 records, one per nameserver:
+It prints **record 1**. Add it in **Cloudflare → your domain → DNS → Records → Add record**:
 
-| Type | Name | Content | TTL |
+| Type | Name | Target | Proxy status |
 |---|---|---|---|
-| NS | `car` | the 1st nameserver printed (e.g. `ns-123.awsdns-45.com`) | Auto |
-| NS | `car` | the 2nd | Auto |
-| NS | `car` | the 3rd | Auto |
-| NS | `car` | the 4th | Auto |
+| CNAME | the long `_abc123….car` name printed | the `….acm-validations.aws` value printed | **DNS only** (grey cloud) |
 
-Leave everything else in Cloudflare as it is. Then run this until it says **OK** (usually a few minutes):
+Keep this record forever; AWS uses it to renew the certificate automatically.
 
-```bash
-make dns-check
-```
-
-**Create everything else:**
+Then create everything else:
 
 ```bash
 make deploy
 ```
 
-The deploy waits for AWS to issue the HTTPS certificate, which needs the NS records above. If it seems stuck at `aws_acm_certificate_validation`, re-check them.
+It waits until AWS issues the certificate (usually a few minutes), then prints **record 2**:
 
-If `apply` complains about *reserved concurrency*, set `reserved_concurrency = -1` in `terraform.tfvars` and run `make deploy` again. New accounts have a low limit, which AWS raises with use.
+| Type | Name | Target | Proxy status |
+|---|---|---|---|
+| CNAME | `car` | the `d-….execute-api.us-east-2.amazonaws.com` value printed | **DNS only** (grey cloud) |
+
+> **Must be "DNS only" (grey cloud).** With Cloudflare's proxy (orange cloud) on, Cloudflare would sit in the middle of your car traffic and the HTTPS certificate wouldn't match.
+
+Check both:
+
+```bash
+make dns-check     # want: certificate ISSUED, car record OK
+```
+
+If `make deploy` seems stuck at `aws_acm_certificate_validation`, re-check record 1. If `apply` complains about *reserved concurrency*, set `reserved_concurrency = -1` in `terraform.tfvars` and run `make deploy` again. New accounts have a low limit, which AWS raises with use.
 
 **Check your email** and click *Confirm subscription* from AWS. That's how unlock alerts and security alarms reach you.
 
-✅ Opening `https://car.<your domain>/.well-known/appspecific/com.tesla.3p.public-key.pem` shows your **public** key.
+✅ `make dns-check` shows both OK, and opening `https://car.<your domain>/.well-known/appspecific/com.tesla.3p.public-key.pem` shows your **public** key.
 
 ## 3. Store the secrets in AWS (encrypted)
 

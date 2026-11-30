@@ -2,6 +2,10 @@
 
 Version numbers follow MAJOR.MINOR.PATCH.
 
+## 0.3.2 — 2026-11-30 (not yet deployed)
+- DNS stays fully at Cloudflare (no Route 53 zone): Terraform prints 2 CNAME records to add
+  by hand (`make dns` → certificate record, `make deploy` → car record). AWS cost ~$1.45/mo.
+
 ## 0.3.1 — 2026-11-30 (not yet deployed)
 - Domain is registered at Cloudflare; Terraform creates a Route 53 zone only for
   `car.<domain>` and prints the 4 NS records to add in Cloudflare (`make dns`,

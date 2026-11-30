@@ -4,14 +4,10 @@
 # needed. The default *.execute-api URL is switched off: the custom domain with
 # modern TLS is the only way in.
 
-# A DNS zone just for car.<domain>. The domain itself stays at Cloudflare;
-# Cloudflare hands this one name to AWS with 4 NS records (see output
-# "cloudflare_ns_records" and docs/SETUP.md step 2).
-resource "aws_route53_zone" "app" {
-  name    = local.app_domain
-  comment = "${local.name}: delegated from Cloudflare"
-}
-
+# DNS lives at Cloudflare (no Route 53). You add 2 records there by hand;
+# Terraform prints them (output "cloudflare_records", docs/SETUP.md step 2):
+#   1. a CNAME that proves to AWS you own the domain (for the HTTPS certificate)
+#   2. car → this API's AWS address
 resource "aws_acm_certificate" "api" {
   domain_name       = local.app_domain
   validation_method = "DNS"
@@ -20,21 +16,10 @@ resource "aws_acm_certificate" "api" {
   }
 }
 
-resource "aws_route53_record" "api_cert" {
-  for_each = { for o in aws_acm_certificate.api.domain_validation_options : o.domain_name => o }
-  zone_id  = aws_route53_zone.app.zone_id
-  name     = each.value.resource_record_name
-  type     = each.value.resource_record_type
-  records  = [each.value.resource_record_value]
-  ttl      = 300
-}
-
-# Waits until the certificate is issued, which only happens once Cloudflare
-# points car.<domain> at the zone above. If this step hangs, check the NS
-# records in Cloudflare.
+# Waits until AWS sees record 1 in Cloudflare and issues the certificate.
+# If `make deploy` seems stuck here, check that record (DNS only, not proxied).
 resource "aws_acm_certificate_validation" "api" {
-  certificate_arn         = aws_acm_certificate.api.arn
-  validation_record_fqdns = [for r in aws_route53_record.api_cert : r.fqdn]
+  certificate_arn = aws_acm_certificate.api.arn
   timeouts {
     create = "30m"
   }
@@ -130,13 +115,3 @@ resource "aws_apigatewayv2_api_mapping" "api" {
   stage       = aws_apigatewayv2_stage.main.id
 }
 
-resource "aws_route53_record" "api" {
-  zone_id = aws_route53_zone.app.zone_id
-  name    = local.app_domain
-  type    = "A"
-  alias {
-    name                   = aws_apigatewayv2_domain_name.api.domain_name_configuration[0].target_domain_name
-    zone_id                = aws_apigatewayv2_domain_name.api.domain_name_configuration[0].hosted_zone_id
-    evaluate_target_health = false
-  }
-}

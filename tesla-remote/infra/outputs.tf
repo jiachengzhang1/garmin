@@ -8,12 +8,16 @@ output "app_domain" {
   value       = local.app_domain
 }
 
-output "cloudflare_ns_records" {
-  description = "Add these in Cloudflare → your domain → DNS → Records: type NS, name as shown, one record per nameserver."
-  value = join("\n", concat(
-    ["In Cloudflare, add 4 records (Type NS, Name ${var.app_subdomain}, TTL Auto):"],
-    [for ns in aws_route53_zone.app.name_servers : "  NS  ${var.app_subdomain}  ->  ${ns}"]
-  ))
+output "cloudflare_cert_record" {
+  description = "Record 1 for Cloudflare (needed before `make deploy` can finish)."
+  value = join("\n", [for o in aws_acm_certificate.api.domain_validation_options :
+    "Cloudflare → ${var.domain} → DNS → Add record:\n  Type: ${o.resource_record_type}\n  Name: ${trimsuffix(o.resource_record_name, ".${var.domain}.")}\n  Target: ${trimsuffix(o.resource_record_value, ".")}\n  Proxy status: DNS only (grey cloud)"
+  ])
+}
+
+output "cloudflare_car_record" {
+  description = "Record 2 for Cloudflare (after `make deploy`)."
+  value       = "Cloudflare → ${var.domain} → DNS → Add record:\n  Type: CNAME\n  Name: ${var.app_subdomain}\n  Target: ${aws_apigatewayv2_domain_name.api.domain_name_configuration[0].target_domain_name}\n  Proxy status: DNS only (grey cloud)"
 }
 
 output "public_key_url" {
