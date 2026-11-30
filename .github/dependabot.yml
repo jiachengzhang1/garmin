@@ -1,14 +1,19 @@
+# Weekly pull requests when a dependency has an update (incl. security fixes).
 version: 2
 updates:
   - package-ecosystem: gomod
-    directory: /server
+    directory: /tesla-remote/server
     schedule:
       interval: weekly
     groups:
       aws-sdk:
         patterns: ["github.com/aws/*"]
   - package-ecosystem: terraform
-    directory: /infra
+    directories:
+      - /tesla-remote/infra
+      - /tesla-remote/infra/modules/lambda_function
+      - /platform/aws/bootstrap
+      - /platform/aws/account
     schedule:
       interval: weekly
   - package-ecosystem: github-actions
