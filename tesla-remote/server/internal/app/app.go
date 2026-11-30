@@ -37,12 +37,21 @@ type Config struct {
 	ClientID      string // TESLA_CLIENT_ID
 	VIN           string // TESLA_VIN
 	FleetBaseURL  string // FLEET_BASE_URL
-	Domain        string // APP_DOMAIN (where the public key is hosted)
+	Domain        string // TESLA_KEY_DOMAIN (where Tesla reads the public key), else APP_DOMAIN
 	PublicKeyPEM  []byte // PUBLIC_KEY_PEM (API function only)
 	Features      features.Set
 }
 
 func env(k string) string { return strings.TrimSpace(os.Getenv(k)) }
+
+// keyDomain is the partner domain registered with Tesla: a separate key page
+// (TESLA_KEY_DOMAIN) when set, else the API's own domain.
+func keyDomain() string {
+	if d := env("TESLA_KEY_DOMAIN"); d != "" {
+		return d
+	}
+	return env("APP_DOMAIN")
+}
 
 // LoadConfig reads and checks the environment.
 func LoadConfig() (Config, error) {
@@ -54,7 +63,7 @@ func LoadConfig() (Config, error) {
 		Table: env("TABLE_NAME"), KMSKeyID: env("KMS_KEY_ID"), SecretARN: env("SECRET_ARN"),
 		WorkerFunc: env("WORKER_FUNCTION"), AlertTopicARN: env("ALERT_TOPIC_ARN"),
 		ClientID: env("TESLA_CLIENT_ID"), VIN: strings.ToUpper(env("TESLA_VIN")),
-		FleetBaseURL: env("FLEET_BASE_URL"), Domain: env("APP_DOMAIN"), Features: fs,
+		FleetBaseURL: env("FLEET_BASE_URL"), Domain: keyDomain(), Features: fs,
 	}
 	if pk := os.Getenv("PUBLIC_KEY_PEM"); pk != "" {
 		if err := tesla.ValidatePublicKeyPEM([]byte(pk)); err != nil {

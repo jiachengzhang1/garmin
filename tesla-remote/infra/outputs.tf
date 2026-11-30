@@ -4,8 +4,13 @@ output "api_url" {
 }
 
 output "app_domain" {
-  description = "Allowed Origin on developer.tesla.com is https://<this>; pairing link is tesla.com/_ak/<this>."
+  description = "The watch API: Server URL in the watch app's settings is https://<this>."
   value       = local.app_domain
+}
+
+output "key_domain" {
+  description = "Allowed Origin on developer.tesla.com is https://<this>; key approval link is tesla.com/_ak/<this>."
+  value       = local.key_domain
 }
 
 output "cloudflare_cert_record" {
@@ -38,5 +43,6 @@ output "admin_env" {
     export FLEET_BASE_URL=${var.fleet_base_url}
     export FEATURES=${var.features}
     export APP_DOMAIN=${local.app_domain}
+    export TESLA_KEY_DOMAIN=${local.key_domain}
   EOT
 }

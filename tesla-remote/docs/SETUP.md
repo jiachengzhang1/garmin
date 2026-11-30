@@ -110,26 +110,49 @@ If `make deploy` seems stuck at `aws_acm_certificate_validation`, re-check recor
 
 ✅ `make dns-check` shows both OK, and opening `https://car.<your domain>/.well-known/appspecific/com.tesla.3p.public-key.pem` shows your **public** key.
 
-## 2b. Create the Tesla app
+## 2b. Publish the key page, then create the Tesla app
 
-Now that `https://car.<your domain>` works, <https://developer.tesla.com> → *Create application*:
-- **Name:** anything, e.g. "My watch remote"
-- **OAuth grant type:** *Authorization Code and Machine-to-Machine*
-- **Allowed origin:** `https://car.<your domain>`
+Tesla reads your car key's **public** half from a web page. Its dashboard refuses AWS (Amazon) certificates, so that page lives on **Cloudflare Pages** (free, certificate Tesla accepts) at `https://key.<your domain>`. The watch keeps talking to `car.<your domain>` on AWS; nothing else changes.
 
-  If Tesla says *"Domain is not valid"*, the address isn't live yet: run `make dns-check`. Both records must be **DNS only (grey cloud)**, because Tesla refuses domains behind a reverse proxy like Cloudflare's orange cloud.
-- **Redirect URI:** `http://localhost:8765/callback`
-- **Scopes:** *Vehicle information*, *Vehicle commands*, *Vehicle charging management*
-- **Billing:** add a payment method. Tesla gives a **$10/month credit**; normal personal use stays under it.
-- Note the **Client ID** (not secret) and the **Client Secret** (secret: you'll type it once in step 3).
+1. Build the upload (it holds the public key and nothing else):
 
-Put the Client ID in `infra/terraform.tfvars` (replace `"pending"`), then:
+   ```bash
+   make keypage          # → dist/keypage.zip
+   ```
 
-```bash
-make deploy
-```
+2. **Cloudflare → Workers & Pages → Create → Pages → Upload assets.**
+   - Project name: anything without "tesla", e.g. `carkey`
+   - Upload `dist/keypage.zip` → **Deploy**
+   - Then **Custom domains → Set up a custom domain →** `key.<your domain>` → Activate. Cloudflare adds the DNS record itself.
 
-✅ You have a Client ID and Client Secret, and `make deploy` finished.
+3. Check (a minute or two after activating):
+
+   ```bash
+   curl -s https://key.<your domain>/.well-known/appspecific/com.tesla.3p.public-key.pem
+   ```
+
+   It must print `-----BEGIN PUBLIC KEY-----` (never "PRIVATE").
+
+4. **<https://developer.tesla.com> → Create application:**
+   - **Name:** anything, e.g. "My watch remote"
+   - **OAuth grant type:** *Authorization Code and Machine-to-Machine*
+   - **Allowed origin:** `https://key.<your domain>`
+   - **Redirect URI:** `http://localhost:8765/callback`
+   - **Scopes:** *Vehicle information*, *Vehicle commands*, *Vehicle charging management*
+   - **Billing:** add a payment method. Tesla gives a **$10/month credit**; normal personal use stays under it.
+   - Note the **Client ID** (not secret) and the **Client Secret** (secret: you'll type it once in step 3).
+
+   Still *"Domain is not valid"*? Wait 5 minutes and retry (Tesla may cache a failed check). If it keeps failing, ask Fleet API support to allow your domain.
+
+5. Put the Client ID in `infra/terraform.tfvars` (replace `"pending"`), then:
+
+   ```bash
+   make deploy
+   ```
+
+> If you ever make a new car key, run `make keypage` and upload the zip again. `make admin ARGS=register` refuses to continue if the page doesn't serve exactly the key stored in AWS.
+
+✅ The key page shows your public key, you have a Client ID and Client Secret, and `make deploy` finished.
 
 ## 3. Store the secrets in AWS (encrypted)
 
@@ -148,10 +171,10 @@ rm server/private-key.pem
 ## 4. Connect Tesla
 
 ```bash
-make admin ARGS=register     # tells Tesla about car.<your domain>
+make admin ARGS=register     # tells Tesla about key.<your domain>
 ```
 
-On your **phone**, open `https://tesla.com/_ak/car.<your domain>`. The Tesla app asks you to approve the key. Do it **near the car**. The key then shows in the car under *Controls → Locks*.
+On your **phone**, open `https://tesla.com/_ak/key.<your domain>`. The Tesla app asks you to approve the key. Do it **near the car**. The key then shows in the car under *Controls → Locks* (named after `key.<your domain>`).
 
 ```bash
 make admin ARGS=login                    # browser opens; sign in to Tesla

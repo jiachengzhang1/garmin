@@ -11,7 +11,7 @@ WORKER_LOG := /aws/lambda/tesla-remote-worker
 ACCESS_LOG := /aws/apigateway/tesla-remote
 SINCE ?= 24h
 
-.PHONY: help check test local dns dns-check admin logs logs-worker logs-errors logs-access audit security dashboard deploy
+.PHONY: help check test local dns dns-check keypage admin logs logs-worker logs-errors logs-access audit security dashboard deploy
 
 help:
 	@echo "Everyday"
@@ -60,6 +60,18 @@ deploy:
 	$(MAKE) -C server build
 	$(WITH_AWS) terraform -chdir=infra apply
 	@echo; $(WITH_AWS) terraform -chdir=infra output -raw cloudflare_car_record; echo
+
+# Tesla reads the car key's PUBLIC half from https://key.<domain>/.well-known/…
+# (Cloudflare Pages; Tesla's dashboard refuses AWS certificates). This builds
+# the upload: dist/keypage.zip, holding the public key and nothing else.
+keypage:
+	@grep -q "BEGIN PUBLIC KEY" infra/public-key.pem && ! grep -qi private infra/public-key.pem || { echo "infra/public-key.pem must be a PUBLIC key (from admin keygen)"; exit 1; }
+	@rm -rf dist/keypage dist/keypage.zip && mkdir -p dist/keypage/.well-known/appspecific
+	@cp infra/public-key.pem dist/keypage/.well-known/appspecific/com.tesla.3p.public-key.pem
+	@printf '<!doctype html><meta charset="utf-8"><title>Key</title><p>This address only hosts a public key.</p>\n' > dist/keypage/index.html
+	@printf '/.well-known/appspecific/com.tesla.3p.public-key.pem\n  Content-Type: application/x-pem-file\n  Cache-Control: public, max-age=3600\n/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n' > dist/keypage/_headers
+	@cd dist/keypage && zip -q -X -r ../keypage.zip .
+	@echo "Built dist/keypage.zip. Upload it: Cloudflare -> Workers & Pages -> Create -> Pages -> Upload assets (see docs/SETUP.md step 2b)."
 
 admin:
 	cd server && $(WITH_ENV) go run ./cmd/admin $(ARGS)

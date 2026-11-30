@@ -190,22 +190,44 @@ func putSecrets(ctx context.Context, d *app.Deps, args []string) error {
 	return nil
 }
 
+// sameKey checks that a served public key PEM is the public half of privPEM.
+func sameKey(servedPEM, privPEM []byte) error {
+	pub, err := tesla.PublicKeyBytes(servedPEM)
+	if err != nil {
+		return err
+	}
+	priv, err := tesla.ParsePrivateKeyPEM(privPEM)
+	if err != nil {
+		return fmt.Errorf("stored car key: %w", err)
+	}
+	if !bytes.Equal(pub, priv.PublicBytes()) {
+		return errors.New("serves a DIFFERENT public key than the car key stored in AWS; re-upload infra/public-key.pem")
+	}
+	return nil
+}
+
 func register(ctx context.Context, d *app.Deps) error {
 	if d.Config.Domain == "" {
-		return errors.New("APP_DOMAIN not set")
+		return errors.New("TESLA_KEY_DOMAIN / APP_DOMAIN not set")
 	}
 	keyURL := "https://" + d.Config.Domain + "/.well-known/appspecific/com.tesla.3p.public-key.pem"
 	res, err := http.Get(keyURL) //nolint:gosec,noctx // fixed URL built from our own config
 	if err != nil {
 		return fmt.Errorf("public key not reachable at %s: %w", keyURL, err)
 	}
+	served, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
 	_ = res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("public key not live at %s (HTTP %d); run terraform apply first", keyURL, res.StatusCode)
+		return fmt.Errorf("public key not live at %s (HTTP %d); publish the key page first (docs/SETUP.md step 2b)", keyURL, res.StatusCode)
 	}
 	s, err := d.LoadSecrets(ctx)
 	if err != nil {
 		return err
+	}
+	// The key page is outside AWS: before telling Tesla to trust it, make sure
+	// it serves exactly the public half of the car key stored in AWS.
+	if err := sameKey(served, []byte(s.PrivateKeyPEM)); err != nil {
+		return fmt.Errorf("key page %s: %w", keyURL, err)
 	}
 	oc := &tesla.OAuthClient{ClientID: d.Config.ClientID, ClientSecret: s.ClientSecret, Audience: d.Config.FleetBaseURL}
 	tok, err := oc.PartnerToken(ctx)

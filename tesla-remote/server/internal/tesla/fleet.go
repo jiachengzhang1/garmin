@@ -288,6 +288,24 @@ func ValidatePublicKeyPEM(pemText []byte) error {
 	return nil
 }
 
+// PublicKeyBytes returns a validated public key PEM as raw uncompressed
+// P-256 bytes (04||X||Y), the same form as ECDHPrivateKey.PublicBytes().
+func PublicKeyBytes(pemText []byte) ([]byte, error) {
+	if err := ValidatePublicKeyPEM(pemText); err != nil {
+		return nil, err
+	}
+	block, _ := pem.Decode(pemText)
+	k, err := x509.ParsePKIXPublicKey(block.Bytes)
+	if err != nil {
+		return nil, fmt.Errorf("public key: %w", err)
+	}
+	ec, err := k.(*ecdsa.PublicKey).ECDH()
+	if err != nil {
+		return nil, fmt.Errorf("public key: %w", err)
+	}
+	return ec.Bytes(), nil
+}
+
 // ParsePrivateKeyPEM reads the car key (prime256v1) from PEM text, so the key
 // can come straight from Secrets Manager without touching disk.
 func ParsePrivateKeyPEM(pemText []byte) (protocol.ECDHPrivateKey, error) {

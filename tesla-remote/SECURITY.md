@@ -20,7 +20,7 @@ Do these in order. Each step works even if the earlier ones fail.
    cd ~/Projects/garmin/tesla-remote && make admin ARGS=revoke-all
    ```
 
-2. **Remove the keys from the car.** In the car: *Controls → Locks* → find `car.<your domain>` → delete. The server is then useless even if fully taken over. If the watch has a **Bluetooth key** ([docs/BLE.md](docs/BLE.md)), delete that phone key here too.
+2. **Remove the keys from the car.** In the car: *Controls → Locks* → find the key named after `key.<your domain>` → delete. The server is then useless even if fully taken over. If the watch has a **Bluetooth key** ([docs/BLE.md](docs/BLE.md)), delete that phone key here too.
 3. **Revoke the Tesla login.** Visit `https://auth.tesla.com/user/revoke/consent?revoke_client_id=<your Client ID>`, or use the Tesla app: *Security & Privacy → Third-Party Apps*.
 4. **Lock down AWS** (in [AWS Settings](https://settings.aws.com/)):
    - change the sign-in password and MFA of the provider you sign in with (Google/GitHub/email)
@@ -49,6 +49,7 @@ Do these in order. Each step works even if the earlier ones fail.
 | T14 | **A command happens long after you asked** (e.g. unlock after you walked away) | Jobs must start within 30 s and reach the car within 90 s of the request, or they're cancelled ("Too slow to reach car. Nothing was done."). Duplicate background events can't run a command twice. |
 | T15 | **Someone edits the app settings on your phone** to point at their own server | The watch only talks to `https://` servers. Hold-to-unlock and the wrist check can only be changed in Garmin Connect, not on the watch. |
 | T16 | **The watch's Bluetooth key is abused** (phone-free lock/unlock, [docs/BLE.md](docs/BLE.md)) | Adding the key needs the key card tapped **inside** the car plus Confirm on the screen. Each command is encrypted, signed, counted and expires in 15 s (Tesla's own protocol, checked against Tesla's library in `watch/test/BleTest.mc`). The watch verifies the car's signature before sending anything, and after setup only accepts **your car's** key (saved at setup in the car), so a look-alike car is refused (`Not your car`). Same hold and wrist checks as the phone path. Kill switch: delete the key in the car (*Controls → Locks*). The lock-state read used for the screen is unsigned (as in Tesla's tool), so it can only change what's **shown**, never what's done. Bluetooth locks/unlocks are reported to the server later (`POST /v1/events`: signed, allow-list `lock`/`unlock`, time within 14 days, 60/hour); the server only logs and emails, it never acts on a report. |
+| T17 | **Someone changes the key page** (`key.<your domain>` on Cloudflare Pages) | It holds only the **public** key: nothing secret to steal. Swapping it can't give anyone your car: Tesla only uses a key after `register` (needs your Tesla Client Secret, which is in AWS) **and** your approval in the Tesla app near the car. `admin register` refuses to continue if the page doesn't serve exactly the public half of the key stored in AWS (tested). Cloudflare account: two-step sign-in on. |
 | T13 | **A watch clock that's wrong locks you out** | The server answers `clock` (not `auth`), and the watch says "Watch clock is off. Sync with phone." |
 
 ---

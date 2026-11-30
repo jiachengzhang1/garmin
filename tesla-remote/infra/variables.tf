@@ -14,9 +14,15 @@ variable "domain" {
 }
 
 variable "app_subdomain" {
-  description = "Subdomain for this app, e.g. car → https://car.example.com serves both the watch API and the car key's public half."
+  description = "Subdomain for the watch API, e.g. car → https://car.example.com."
   type        = string
   default     = "car"
+}
+
+variable "key_subdomain" {
+  description = "Subdomain Tesla reads the car key's PUBLIC half from (Cloudflare Pages, see docs/SETUP.md step 2b). Tesla's dashboard rejects AWS (Amazon) certificates, so this lives apart from the API."
+  type        = string
+  default     = "key"
 }
 
 variable "tesla_client_id" {

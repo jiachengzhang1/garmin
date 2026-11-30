@@ -60,7 +60,9 @@ stage_secrets() {
 tf_checks() { # tf_checks <dir>
   local d="$1"
   run "terraform fmt ($d)" terraform fmt -check -recursive "$d"
-  run "terraform validate ($d)" bash -c "cd '$d' && terraform init -backend=false -input=false >/dev/null && terraform validate -no-color"
+  # Own scratch .terraform dir: once a stack is deployed, its real .terraform
+  # points at the S3 state, and an offline check must not need AWS sign-in.
+  run "terraform validate ($d)" bash -c "export TF_DATA_DIR=\$(mktemp -d) && trap 'rm -rf \"\$TF_DATA_DIR\"' EXIT && cd '$d' && terraform init -backend=false -input=false >/dev/null && terraform validate -no-color"
 }
 
 stage_platform() {

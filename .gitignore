@@ -36,3 +36,6 @@ crash.log
 platform/aws/backend.hcl
 platform/aws/**/terraform.tfvars
 platform/aws/bootstrap/terraform.tfstate*
+
+# Built key page for Cloudflare Pages (make -C tesla-remote keypage)
+/tesla-remote/dist/
