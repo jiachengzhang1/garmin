@@ -2,6 +2,47 @@
 
 Version numbers follow MAJOR.MINOR.PATCH.
 
+## 0.8.0 — 2026-12-01 (watch + server)
+After the first working Bluetooth key at the car:
+- **Debug log goes to your server, no photos.** When the phone is connected, the watch sends
+  new Bluetooth debug lines by itself (after each try, when home loads, when you open the log).
+  Read them with `make watch-log`. Server: new signed route `POST /v1/debug` (log only, never
+  acts or emails; 1.8 KB, 30/hour, printable text only; tested, and in `make security`), event
+  `watch_debug`, saved query *6-watch-debug-log*. Needs a deploy (new API Gateway route).
+- **Lock/Unlock on the home screen pick the way themselves.** With the Bluetooth key set up, the
+  watch reads the car's lock state over Bluetooth on open, **also with the phone connected**. If the
+  car answers (it's near), or there's no phone, the button goes straight over Bluetooth.
+  Otherwise it goes through the phone, and **switches to Bluetooth by itself** when the phone way
+  can't reach the car (no internet, phone silent for 12 s, server down, car didn't wake). If
+  Bluetooth finds no car before sending anything, it switches to the phone. One switch at most;
+  server refusals (revoked, not allowed, too many, expired) are never bypassed. Unlock is stricter:
+  it switches only if the server can't still run it, and within 45 s of the press. With the phone
+  there, a Bluetooth unlock is reported (emailed) before the app closes. No more digging into the
+  Bluetooth key menu.
+- **Always says which way.** Home's top line reads **via phone** or **via Bluetooth** (with its
+  icon, also on the button); the progress screen shows it under the title and updates if the watch
+  switches ways.
+- **New app icon:** a Tesla-style car seen from the front (no grille, slim swept headlights,
+  glass roof), white on a Tesla-red disc, like the 970's own icons (no Tesla logo: it's their
+  trademark). Source: `watch/tools/launcher_icon.swift`.
+- **No more stale lock state.** A lock/unlock the car confirmed (either way) now beats an
+  **older** copy from Tesla's servers, which used to overwrite it on the next refresh; a fresh
+  Bluetooth read stays on screen for its minute. A newer server copy still wins. Home also
+  refreshes when you come back to it after a minute.
+- Second independent review fixes: a command waiting behind another phone request is dropped on
+  BACK or a switch, and never sent after waiting 10 s (it would have been signed as fresh, so an
+  unlock could land long after BACK; older builds had this too); a press always goes the way the
+  screen shows; a Bluetooth read never overrides newer data; Lock stays behind a pending phone
+  unlock; debug uploads are plain ASCII and stop after a refused signature (no alert storm); a
+  quick hold right after opening the app works again.
+- Independent review fixes: a START press on "All set" could reach home as a Lock press (now
+  ignored); a slow phone unlock could still run on the server after switching to Bluetooth (unlock
+  now switches only when that's impossible); automatic Bluetooth reads pause after a failure and
+  stop after a declined prompt, across app opens.
+- **Setup ends on the home screen.** After "All set" (or *Check*, or *Remove key*) the watch goes
+  back to home by itself after 4 s (or on START/BACK) and says "Bluetooth key ready". Before, BACK
+  landed on menus built before setup that still said *Set up*.
+
 ## 0.7.5 — 2026-12-01 (watch only)
 First real-car run: setup added the key ✅ (the car lists it as "Unknown": the watch is none of
 Tesla's key types). The check then timed out **while the car's signed answer was arriving**:

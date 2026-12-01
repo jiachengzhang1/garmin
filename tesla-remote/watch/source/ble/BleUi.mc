@@ -12,8 +12,9 @@ module BleUi {
         return WatchUi.loadResource(id) as String;
     }
 
-    // Lock or unlock over Bluetooth, on the usual progress screen.
-    // (Callers do the unlock safety checks first.)
+    // Lock or unlock over Bluetooth only (the Bluetooth key menu), on the
+    // usual progress screen. (Callers do the unlock safety checks first.)
+    // The home button uses Lock.run, which picks phone or Bluetooth itself.
     function run(action as Symbol) as Void {
         var view = new ProgressView(str(action == :unlock ? Rez.Strings.PressToUnlock : Rez.Strings.PressToLock));
         var runner = new BleRunner(action, view);
@@ -122,7 +123,11 @@ module BleUi {
         return text;
     }
 
-    function openMenu() as Void {
+    // below = how many menus sit between home and this one (Actions = 1).
+    // After the key is set up, checked or removed, the screens close back to
+    // home (which shows the new state), not to these menus: they were built
+    // before the change and would still say "Set up".
+    function openMenu(below as Number) as Void {
         var m = new WatchUi.Menu2({ :title => str(Rez.Strings.BtKey) });
         if (BleKeyStore.ready()) {
             m.addItem(new WatchUi.MenuItem(str(Rez.Strings.PressToLock), null, :lock, null));
@@ -137,13 +142,39 @@ module BleUi {
         if (TeslaKey.exists()) {
             m.addItem(new WatchUi.MenuItem(str(Rez.Strings.BtRemove), str(Rez.Strings.BtRemoveSub), :forget, null));
         }
-        WatchUi.pushView(m, new BleMenuDelegate(), WatchUi.SLIDE_UP);
+        WatchUi.pushView(m, new BleMenuDelegate(below), WatchUi.SLIDE_UP);
+    }
+
+    // Close n screens at once, back towards home.
+    function popViews(n as Number) as Void {
+        for (var i = 0; i < n; i++) {
+            WatchUi.popView(i == 0 ? WatchUi.SLIDE_RIGHT : WatchUi.SLIDE_IMMEDIATE);
+        }
+    }
+}
+
+// BACK closes this screen and the n-1 below it (back to home).
+class PopDelegate extends WatchUi.BehaviorDelegate {
+    private var _n as Number;
+    function initialize(n as Number) {
+        BehaviorDelegate.initialize();
+        _n = n;
+    }
+    function onBack() as Boolean {
+        BleUi.popViews(_n);
+        return true;
+    }
+    function onSelect() as Boolean {
+        return onBack();
     }
 }
 
 class BleMenuDelegate extends WatchUi.Menu2InputDelegate {
-    function initialize() {
+    private var _below as Number;
+
+    function initialize(below as Number) {
         Menu2InputDelegate.initialize();
+        _below = below;
     }
 
     function onSelect(item as WatchUi.MenuItem) as Void {
@@ -154,7 +185,7 @@ class BleMenuDelegate extends WatchUi.Menu2InputDelegate {
             WatchUi.pushView(new InfoView(BleUi.str(Rez.Strings.BtSafety), BleUi.str(Rez.Strings.BtSafetyBody), false),
                 new WatchUi.BehaviorDelegate(), WatchUi.SLIDE_LEFT);
         } else if (id == :check || id == :setup) {
-            var v = new BleSetupView(id == :check);
+            var v = new BleSetupView(id == :check, _below + 2); // done: close setup + this menu + those below
             WatchUi.pushView(v, new BleSetupDelegate(v), WatchUi.SLIDE_LEFT);
         } else if (id == :debug) {
             var dv = new BleDebugView();
@@ -162,7 +193,7 @@ class BleMenuDelegate extends WatchUi.Menu2InputDelegate {
         } else if (id == :scan) {
             WatchUi.pushView(new BleScanView(), new WatchUi.BehaviorDelegate(), WatchUi.SLIDE_LEFT);
         } else if (id == :forget) {
-            WatchUi.pushView(new WatchUi.Confirmation(BleUi.str(Rez.Strings.BtRemoveAsk)), new BleForgetDelegate(), WatchUi.SLIDE_LEFT);
+            WatchUi.pushView(new WatchUi.Confirmation(BleUi.str(Rez.Strings.BtRemoveAsk)), new BleForgetDelegate(_below + 1), WatchUi.SLIDE_LEFT);
         }
     }
 }
@@ -179,19 +210,30 @@ class BleAction {
 }
 
 class BleForgetDelegate extends WatchUi.ConfirmationDelegate {
-    function initialize() {
+    private var _menus as Number;  // menus to close (they still list the old key)
+    private var _later as Later or Null = null;
+
+    function initialize(menus as Number) {
         ConfirmationDelegate.initialize();
+        _menus = menus;
     }
 
     function onResponse(response as WatchUi.Confirm) as Boolean {
         if (response == WatchUi.CONFIRM_YES) {
             BleKeyStore.forget();
-            // The car still lists the old key until you remove it there.
-            WatchUi.switchToView(new InfoView(BleUi.str(Rez.Strings.BtRemoved), BleUi.str(Rez.Strings.BtRemovedBody), false),
-                new WatchUi.BehaviorDelegate(), WatchUi.SLIDE_LEFT);
-            return true;
+            // Once the question has closed itself: close the menus, then say
+            // the car still lists the old key until you remove it there.
+            _later = new Later();
+            (_later as Later).start(method(:showRemoved), 50, false);
         }
-        return false;
+        return true;
+    }
+
+    function showRemoved() as Void {
+        _later = null;
+        BleUi.popViews(_menus);
+        WatchUi.pushView(new InfoView(BleUi.str(Rez.Strings.BtRemoved), BleUi.str(Rez.Strings.BtRemovedBody), false),
+            new PopDelegate(1), WatchUi.SLIDE_LEFT);
     }
 }
 
@@ -222,6 +264,8 @@ class InfoView extends WatchUi.View {
     }
 }
 
+typedef BleHandOver as Method(code as String) as Boolean;
+
 // Runs one Bluetooth lock/unlock and reports on a ProgressView.
 class BleRunner {
 
@@ -232,6 +276,10 @@ class BleRunner {
     private var _key as BleKey or Null = null;
     private var _timer as Later or Null = null;
     private var _cancelled as Boolean = false;
+    private var _closeWaits as Number = 0;
+    // Optional: asked when Bluetooth failed before anything was sent (the car
+    // can't have acted), e.g. car not in range: may the phone take over?
+    var handOver as BleHandOver or Null = null;
 
     function initialize(action as Symbol, view as ProgressView) {
         _action = action;
@@ -239,6 +287,7 @@ class BleRunner {
     }
 
     function start() as Void {
+        _view.setRoute(:ble);
         var k = bleKey();
         if (k == null) {
             onDone(false, "no_vin");
@@ -263,11 +312,18 @@ class BleRunner {
 
     function onDone(ok as Boolean, code as String) as Void {
         _key = null;
+        debugUploader().flush();
         if (_cancelled) {
             return;
         }
+        if (!ok && !_sent && !code.equals("cancelled") && handOver != null &&
+            (handOver as BleHandOver).invoke(code)) {
+            _cancelled = true; // the phone took over
+            return;
+        }
         if (ok) {
-            Cache.setLocked(_action == :lock); // the car confirmed it (signed reply)
+            Cache.setLocked(_action == :lock, true); // the car confirmed it (signed reply)
+            BleKeyStore.autoReadOk();
             BleLog.markOk(_logAt, _action);    // reported to your server when the phone is back
         } else if (_sent && !BleUi.signedRefusal(code)) {
             // Sent, but no signed answer. It may or may not have happened: say so.
@@ -280,18 +336,31 @@ class BleRunner {
         _view.setStep(ok ? ProgressView.STEP_DONE : ProgressView.STEP_FAILED, ok ? null : BleUi.error(code));
         Commands.vibe(ok);
         if (ok) {
+            // Phone here: report it to your server right away (the unlock
+            // email), not on some later app open.
+            if (System.getDeviceSettings().phoneConnected) {
+                bleLogSender().flush();
+            }
             // Done: you're about to drive or run, so close the app (saves battery).
             _timer = new Later();
             (_timer as Later).start(method(:close), 1500, false);
         }
     }
 
+    // Closes the app, after the report has gone out (6 s at most more).
     function close() as Void {
         _timer = null;
-        if (!_cancelled) {
-            _cancelled = true;
-            System.exit();
+        if (_cancelled) {
+            return;
         }
+        if (bleLogSender().isSending() && _closeWaits < 12) {
+            _closeWaits++;
+            _timer = new Later();
+            (_timer as Later).start(method(:close), 500, false);
+            return;
+        }
+        _cancelled = true;
+        System.exit();
     }
 
     // BACK: hang up. (A command already sent may still have happened.)
@@ -322,16 +391,22 @@ class BleSetupView extends WatchUi.View {
     static const READY = 3;
     static const FAILED = 4;
 
+    const HOME_AFTER_MS = 4000; // all set: back to home by itself after this
+
     var state as Number = INTRO;
     private var _checkOnly as Boolean;
     private var _note as String = "";
     private var _key as BleKey or Null = null;
     private var _nextIsCheck as Boolean = false;
+    private var _closeOnDone as Number;   // screens to close when done (this one + the menus below it)
+    private var _homeTimer as Later or Null = null;
+    private var _showing as Boolean = false;
 
-    function initialize(checkOnly as Boolean) {
+    function initialize(checkOnly as Boolean, closeOnDone as Number) {
         View.initialize();
         _checkOnly = checkOnly;
         _nextIsCheck = checkOnly;
+        _closeOnDone = closeOnDone;
     }
 
     // No onHide() cancel: the watch's own "open connection? Continue" prompt
@@ -340,6 +415,10 @@ class BleSetupView extends WatchUi.View {
     // the app hangs up (TeslaRemoteApp.onStop).
 
     function cancel() as Void {
+        if (_homeTimer != null) {
+            (_homeTimer as Later).stop();
+            _homeTimer = null;
+        }
         if (_key != null) {
             var k = _key as BleKey;
             _key = null;
@@ -347,9 +426,42 @@ class BleSetupView extends WatchUi.View {
         }
     }
 
+    // BACK, START or a few seconds after "all set". Once it worked, close back
+    // to home: the menus below were built before and still say "Set up".
+    function leave() as Void {
+        var done = state == READY;
+        cancel();
+        if (done) {
+            gHomeNote = BleUi.str(Rez.Strings.BtKeyReady);
+            BleUi.popViews(_closeOnDone);
+        } else {
+            WatchUi.popView(WatchUi.SLIDE_RIGHT);
+        }
+    }
+
+    function goHome() as Void {
+        _homeTimer = null;
+        if (state == READY && _showing) {
+            leave();
+        }
+    }
+
+    function onShow() as Void {
+        _showing = true;
+    }
+
+    // (No cancel here: see above.)
+    function onHide() as Void {
+        _showing = false;
+    }
+
     // START: do the next step (or retry the one that failed).
     function next() as Void {
-        if (state == WORKING || state == READY) {
+        if (state == READY) {
+            leave();
+            return;
+        }
+        if (state == WORKING) {
             return;
         }
         var k = bleKey();
@@ -377,6 +489,7 @@ class BleSetupView extends WatchUi.View {
             return; // cancelled
         }
         _key = null;
+        debugUploader().flush();
         if (!_nextIsCheck) {
             if (ok) {
                 state = TAP; // request delivered: now the key card
@@ -390,8 +503,11 @@ class BleSetupView extends WatchUi.View {
         }
         if (ok) {
             state = READY;
+            BleKeyStore.autoReadOk();
             Commands.vibe(true);
             WatchUi.requestUpdate();
+            _homeTimer = new Later();
+            (_homeTimer as Later).start(method(:goHome), HOME_AFTER_MS, false);
         } else if (code.equals("not_paired")) {
             // The car doesn't know the key (yet): offer the full setup again.
             _nextIsCheck = false;
@@ -459,8 +575,7 @@ class BleSetupDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onBack() as Boolean {
-        _view.cancel();
-        WatchUi.popView(WatchUi.SLIDE_RIGHT);
+        _view.leave();
         return true;
     }
 }

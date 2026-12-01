@@ -125,6 +125,7 @@ class BleScanView extends WatchUi.View {
                 + p.beacons.toString() + " Tesla beacons best " + p.bestRssi.toString() + ", our name "
                 + (p.ourName ? "SEEN" : "not seen") + ", other Tesla names " + p.otherTeslaNames.toString()
                 + (p.scanError ? ", SCAN ERROR" : ""));
+            debugUploader().flush();
         }
     }
 

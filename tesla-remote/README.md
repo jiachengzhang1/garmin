@@ -34,7 +34,7 @@ Every action works with the **buttons alone** (gloves, running) and with **touch
 | **Open charge port** | **Hold START** | Press and hold | Like unlock: a quick press isn't enough |
 | **Sending / Waking car** | **BACK** closes | Swipe right | The command still finishes; home refreshes when you return |
 | Anywhere | **BACK** | Swipe right | Go back / leave the app |
-| Phone out of reach, **Bluetooth key set up** | Same as above (button shows `· BT`); **DOWN** = list starting with Lock / Unlock · Bluetooth | Same | The watch first reads the real lock state from the car, then locks/unlocks straight over Bluetooth; the app closes after ✅. See [docs/BLE.md](docs/BLE.md) |
+| **Bluetooth key set up** (phone or not) | Same as above. The top line says **via phone** or **via Bluetooth**, and the button carries the same icon | Same | On open the watch reads the real lock state from the car over Bluetooth. Car answered (it's near) or no phone → Lock/Unlock go straight over Bluetooth; the app closes after ✅. Otherwise they go through the phone, and **switch to Bluetooth by themselves** if the phone can't reach the car (and back to the phone if Bluetooth can't find the car). Phone away: **DOWN** = list starting with Lock / Unlock · Bluetooth. See [docs/BLE.md](docs/BLE.md) |
 | Phone out of reach, no Bluetooth key | (greyed out: "Needs phone") | | Nothing is sent |
 
 Without the phone, the watch always says so:

@@ -16,6 +16,34 @@ module Draw {
         dc.setPenWidth(1);
     }
 
+    // Bluetooth rune (about 12×18 px).
+    function bluetooth(dc as Graphics.Dc, cx as Number, cy as Number, color as Graphics.ColorType) as Void {
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(2);
+        dc.drawLine(cx, cy - 9, cx, cy + 9);
+        dc.drawLine(cx, cy - 9, cx + 5, cy - 4);
+        dc.drawLine(cx + 5, cy - 4, cx - 5, cy + 5);
+        dc.drawLine(cx, cy + 9, cx + 5, cy + 4);
+        dc.drawLine(cx + 5, cy + 4, cx - 5, cy - 5);
+        dc.setPenWidth(1);
+    }
+
+    // Which way a lock/unlock goes: the phone or Bluetooth icon, then the
+    // text, centred together on (cx, cy).
+    function route(dc as Graphics.Dc, cx as Number, cy as Number, text as String, ble as Boolean,
+                   color as Graphics.ColorType) as Void {
+        var font = Graphics.FONT_XTINY;
+        var tw = dc.getTextWidthInPixels(text, font);
+        var x0 = cx - (tw + 22) / 2;
+        if (ble) {
+            bluetooth(dc, x0 + 6, cy, color);
+        } else {
+            phone(dc, x0 + 6, cy, color, false);
+        }
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x0 + 22, cy, font, text, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
     // Small phone outline (about 12×20 px); crossed = struck through (no phone).
     function phone(dc as Graphics.Dc, cx as Number, cy as Number, color as Graphics.ColorType, crossed as Boolean) as Void {
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);

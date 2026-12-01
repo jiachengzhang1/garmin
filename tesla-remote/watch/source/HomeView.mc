@@ -1,6 +1,7 @@
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.System;
+import Toybox.Time;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
@@ -9,8 +10,19 @@ import Toybox.WatchUi;
 //   START (or tap)  = Lock, or hold to Unlock
 //   UP              = refresh (cached, never wakes the car)
 //   DOWN / MENU     = more actions (Bluetooth key menu when the phone is away)
-// Phone away + Bluetooth key set up: Lock/Unlock go straight to the car.
+// With the Bluetooth key set up, the screen reads the car's lock state over
+// Bluetooth on open (phone or not). Lock/Unlock then go straight to the car
+// when it just answered (or there's no phone), else through the phone, and
+// switch to the other way if the first never reached the car (Lock.run).
+var gHomeNote as String or Null = null; // good news to show when home is back on screen
+
 class HomeView extends WatchUi.View {
+
+    const REFETCH_MS = 60000;    // back on this screen after this long: refresh (the server asks Tesla at most once a minute)
+    const BLE_FRESH_MS = 60000;  // the car answered over Bluetooth this recently: it's in range, use Bluetooth
+    static const SETTLE_MS = 800;       // just back on this screen: presses here are leftovers from the last one
+
+    var shownAt as Number = 0;
 
     var loading as Boolean = false;
     var message as String or Null = null;
@@ -22,8 +34,12 @@ class HomeView extends WatchUi.View {
     private var _fetched as Boolean = false;
     // Lock state read over Bluetooth (phone away): :none, :checking, :live, :away, :error
     private var _bleState as Symbol = :none;
-    private var _bleFailAt as Number = 0;      // when the last automatic read failed
-    private var _bleDeclined as Boolean = false; // you declined the watch's Bluetooth prompt
+    private var _bleLiveAt as Number = 0;        // when the car last answered over Bluetooth
+    private var _bleLocked as Boolean = false;   // what it said
+    private var _bleReadAt as Number = 0;        // ... and when (unix seconds)
+    private var _shownBle as Boolean = false;    // the way the screen shows ("via Bluetooth"): a press goes that way
+    private var _routeTimer as Later or Null = null;
+    private var _fetchedAt as Number = 0;        // when the last refresh was sent
 
     function initialize() {
         View.initialize();
@@ -63,16 +79,29 @@ class HomeView extends WatchUi.View {
     }
 
     function onShow() as Void {
+        // Back from another screen: ignore presses for a moment (leftovers).
+        // Not when the app opens: "hold the hot key, then hold START" must work.
+        shownAt = _fetched ? System.getTimer() : -100000;
         message = null;
         // Coming back from another screen: never leave a half-drawn hold ring.
         hold.stop();
         hold.progress = 0.0;
-        if (!_fetched || Commands.consumeStale()) {
+        var stale = Commands.consumeStale();
+        if (!_fetched || stale || System.getTimer() - _fetchedAt > REFETCH_MS) {
             _fetched = true;
             refresh(false);
         }
         checkCarOverBle();
         watchPhone();
+        if (gHomeNote != null) {
+            showGood(gHomeNote as String);
+            gHomeNote = null;
+        }
+    }
+
+    function onRouteExpired() as Void {
+        _routeTimer = null;
+        WatchUi.requestUpdate();
     }
 
     function onHide() as Void {
@@ -102,6 +131,7 @@ class HomeView extends WatchUi.View {
         }
         loading = true;
         message = null;
+        _fetchedAt = System.getTimer();
         WatchUi.requestUpdate();
         getApi().getStatus(method(:onStatus));
     }
@@ -111,6 +141,7 @@ class HomeView extends WatchUi.View {
         if (code == 200 && data != null) {
             if (data["st"] instanceof Dictionary) {
                 Cache.save(data["st"] as Dictionary);
+                keepBleRead(); // the car's own (fresh) answer beats an older copy from Tesla
             }
             if (data["f"] instanceof Array) {
                 Settings.saveServerFeatures(data["f"] as Array);
@@ -119,6 +150,7 @@ class HomeView extends WatchUi.View {
                 BleKeyStore.saveVin(data["vin"] as String); // for Bluetooth lock/unlock
             }
             bleLogSender().flush(); // Bluetooth locks/unlocks done while the phone was away
+            debugUploader().flush(); // Bluetooth debug log → `make watch-log`
         } else if (code != Communications.BLE_CONNECTION_UNAVAILABLE) { // the button shows that one
             showMessageFor(Errors.http(code, data), Errors.needsAction(code));
         }
@@ -161,7 +193,6 @@ class HomeView extends WatchUi.View {
         }
         _lastPhone = now;
         if (now) {
-            _bleState = :none;
             refresh(false); // (clears messages, so the good news goes after)
             showGood(WatchUi.loadResource(Rez.Strings.PhoneBack) as String);
         } else {
@@ -170,19 +201,22 @@ class HomeView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
-    // Phone away: ask the car over Bluetooth whether it's locked (read-only,
-    // never wakes it), so the big button offers the right action. The
-    // connection then stays up 30 s, so a press acts at once.
+    // Ask the car over Bluetooth whether it's locked (read-only, never wakes
+    // it), so the big button offers the right action even when Tesla's copy
+    // is old. Also with the phone: if the car answers, it's right here, and
+    // Lock/Unlock use Bluetooth (no internet, no waking). The connection then
+    // stays up 30 s, so a press acts at once.
     function checkCarOverBle() as Void {
-        if (phoneOk() || !BleKeyStore.ready() || _bleState == :checking) {
+        if (!BleKeyStore.ready() || _bleState == :checking) {
             return;
         }
         // Automatic reads must not nag: none after you declined the watch's
         // "open connection" prompt (it would just ask again), and none for a
         // minute after one failed (each return to this screen would retry).
         // Pressing lock/unlock always tries.
-        if (_bleDeclined || ((_bleState == :error || _bleState == :away) && System.getTimer() - _bleFailAt < 60000)) {
-            return;
+        // (Both remembered across app opens: BleKeyStore.autoReadAllowed.)
+        if (!BleKeyStore.autoReadAllowed() || (_bleState == :live && System.getTimer() - _bleLiveAt < 30000)) {
+            return; // ... and no re-read while the last answer is this fresh
         }
         var k = bleKey();
         if (k == null || (k as BleKey).isBusy()) {
@@ -216,13 +250,20 @@ class HomeView extends WatchUi.View {
     }
 
     function onBleStatus(ok as Boolean, code as String) as Void {
+        debugUploader().flush();
         if (ok) {
-            Cache.setLocked(code.equals("locked"));
+            _bleLocked = code.equals("locked");
+            _bleReadAt = Time.now().value();
+            BleKeyStore.autoReadOk();
+            Cache.setLocked(_bleLocked, false);
             _bleState = :live;
+            _bleLiveAt = System.getTimer();
+            // Redraw when this answer stops counting as fresh (the label goes back to "via phone").
+            _routeTimer = new Later();
+            (_routeTimer as Later).start(method(:onRouteExpired), BLE_FRESH_MS + 100, false);
         } else {
             _bleState = code.equals("not_found") ? :away : :error;
-            _bleFailAt = System.getTimer();
-            _bleDeclined = code.equals("declined");
+            BleKeyStore.autoReadFailed(code.equals("declined"));
         }
         WatchUi.requestUpdate();
     }
@@ -231,10 +272,32 @@ class HomeView extends WatchUi.View {
         return Commands.unlockBlocked();
     }
 
-    // Without the phone, lock/unlock still works over Bluetooth once this
-    // watch's key has been added to the car.
-    function bluetooth() as Boolean {
-        return !phoneOk() && BleKeyStore.ready();
+    // Will Lock/Unlock try Bluetooth first? No phone, or the car just
+    // answered over Bluetooth (it's in range).
+    function bleFirst() as Boolean {
+        // A phone unlock may still be on its way at the server: a Bluetooth
+        // lock could land BEFORE it. Lock then goes through the server too,
+        // which keeps them in order (it still switches if the phone fails).
+        return BleKeyStore.ready() && (!phoneOk() || (bleFresh() && !Lock.phoneUnlockPending()));
+    }
+
+    // After a server refresh: put the car's own Bluetooth answer back on
+    // screen, but only if it's newer than the server's copy and than any
+    // lock/unlock the car has confirmed since.
+    function keepBleRead() as Void {
+        if (!bleFresh()) {
+            return;
+        }
+        var st = Cache.load();
+        var at = Cache.num(st, "at");
+        var lkAt = Cache.num(st, "lkAt");
+        if ((at == null || (at as Number) < _bleReadAt) && (lkAt == null || (lkAt as Number) < _bleReadAt)) {
+            Cache.setLocked(_bleLocked, false);
+        }
+    }
+
+    function bleFresh() as Boolean {
+        return _bleState == :live && System.getTimer() - _bleLiveAt < BLE_FRESH_MS;
     }
 
     // Can the big button do anything right now?
@@ -245,25 +308,18 @@ class HomeView extends WatchUi.View {
     function doPrimary() as Void {
         if (!canAct()) {
             // No phone and no Bluetooth key: the only way forward is the key setup.
-            BleUi.openMenu();
+            BleUi.openMenu(0); // straight from home
             return;
         }
-        var ble = bluetooth();
         if (wantsUnlock()) {
             var blocked = unlockBlocked();
             if (blocked != null) {
                 showMessage(blocked as String);
                 return;
             }
-            if (ble) {
-                BleUi.run(:unlock);
-            } else {
-                Commands.run("cmd=unlock", WatchUi.loadResource(Rez.Strings.PressToUnlock) as String);
-            }
-        } else if (ble) {
-            BleUi.run(:lock);
+            Lock.run(:unlock, _shownBle);
         } else {
-            Commands.run("cmd=lock", WatchUi.loadResource(Rez.Strings.PressToLock) as String);
+            Lock.run(:lock, _shownBle);
         }
     }
 
@@ -296,6 +352,15 @@ class HomeView extends WatchUi.View {
         // Without the phone nothing can reach the car: the button says so
         // (greyed out) and the screen recovers by itself when it's back.
         var phone = phoneOk();
+
+        // Top: which way Lock/Unlock will go, icon + words: "via phone" or
+        // "via Bluetooth" (car just answered over Bluetooth, or no phone).
+        _shownBle = bleFirst(); // what a press does is what this says
+        if (canAct()) {
+            var ble = _shownBle;
+            Draw.route(dc, cx, (h * 0.11).toNumber(), WatchUi.loadResource(ble ? Rez.Strings.ViaBt : Rez.Strings.ViaPhone) as String,
+                ble, ble ? Graphics.COLOR_BLUE : Graphics.COLOR_LT_GRAY);
+        }
 
         // Lock state: icon + word.
         if (locked != null) {
@@ -363,16 +428,19 @@ class HomeView extends WatchUi.View {
         } else {
             label = WatchUi.loadResource(Rez.Strings.PressToLock) as String;
         }
-        if (active && !phone && !hold.isHolding()) {
-            label = Lang.format(WatchUi.loadResource(Rez.Strings.BtLabel) as String, [label]); // "… · Bluetooth"
-        }
         var bw = (w * 0.66).toNumber();
         var bh = (h * 0.11).toNumber();
         var by = (h * 0.715).toNumber();
         dc.setColor(!active ? Graphics.COLOR_DK_GRAY : (wantsUnlock() ? Graphics.COLOR_ORANGE : Graphics.COLOR_GREEN), Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(cx - bw / 2, by, bw, bh, bh / 2);
-        dc.setColor(!active ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, by + bh / 2, Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        if (active) {
+            // The button carries the icon of the way it goes (phone or Bluetooth);
+            // the top line says it in words.
+            Draw.route(dc, cx, by + bh / 2, label, _shownBle, Graphics.COLOR_BLACK);
+        } else {
+            dc.setColor(!active ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, by + bh / 2, Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        }
 
         // Bottom line: loading, "No phone", or the data's age.
         var bottom;
@@ -411,6 +479,10 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
     private var _view as HomeView;
     private var _lastStartMs as Number = -100000;
     private var _pressWantsUnlock as Boolean = false; // what the button offered when you pressed it
+    // START went down on THIS screen. A release whose press began elsewhere
+    // (e.g. START on "All set", which closes back to home) must do nothing.
+    private var _pressedHere as Boolean = false;
+    private var _pressedAt as Number = 0;
 
     function initialize(view as HomeView) {
         BehaviorDelegate.initialize();
@@ -430,6 +502,12 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
         if (_view.hold.isHolding()) {
             return true; // key auto-repeat while held: keep the hold going
         }
+        if (_lastStartMs - _view.shownAt < HomeView.SETTLE_MS) {
+            _pressedHere = false; // the screen only just appeared: not meant for it
+            return true;
+        }
+        _pressedHere = true;
+        _pressedAt = _lastStartMs;
         _pressWantsUnlock = _view.wantsUnlock();
         if (!_view.canAct()) {
             return true; // greyed out; released → doPrimary buzzes
@@ -451,6 +529,13 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
             return false;
         }
         _lastStartMs = System.getTimer();
+        var here = _pressedHere && _pressedAt >= _view.shownAt;
+        _pressedHere = false;
+        if (!here) {
+            _view.hold.stop();
+            _view.hold.progress = 0.0;
+            return true; // pressed on another screen (or as this one appeared)
+        }
         if (_view.hold.isHolding()) {
             if (!_view.hold.end()) {
                 _view.showMessage(WatchUi.loadResource(Rez.Strings.HoldLonger) as String);
@@ -470,7 +555,7 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
 
     // Screen tap. (Also fired by START; ignored then, see SAME_PRESS_MS.)
     function onSelect() as Boolean {
-        if (System.getTimer() - _lastStartMs < SAME_PRESS_MS) {
+        if (System.getTimer() - _lastStartMs < SAME_PRESS_MS || System.getTimer() - _view.shownAt < HomeView.SETTLE_MS) {
             return true;
         }
         if (needsHold()) {
@@ -483,7 +568,7 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
 
     // Touch and hold = confirmed unlock.
     function onHold(evt as WatchUi.ClickEvent) as Boolean {
-        if (_view.wantsUnlock()) {
+        if (_view.wantsUnlock() && System.getTimer() - _view.shownAt >= HomeView.SETTLE_MS) {
             _view.doPrimary();
             return true;
         }

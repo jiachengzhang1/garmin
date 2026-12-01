@@ -38,6 +38,24 @@ class ApiClient {
         return _cb != null;
     }
 
+    const QUEUE_MAX_MS = 10000; // a request that waited longer than this is refused, never sent late
+
+    // Is this caller's request still waiting its turn (so certainly not sent)?
+    function isQueued(cb as ApiCallback) as Boolean {
+        if (_queued == null) {
+            return false;
+        }
+        var q = (_queued as Array)[5];
+        return (q == cb) as Boolean; // same callback object = the same caller
+    }
+
+    // Forget this caller's request if it's still waiting (it was never sent).
+    function dropQueued(cb as ApiCallback) as Void {
+        if (isQueued(cb)) {
+            _queued = null;
+        }
+    }
+
     function getStatus(cb as ApiCallback) as Void {
         send(Communications.HTTP_REQUEST_METHOD_GET, "GET", "/v1/status", null, "", cb);
     }
@@ -50,6 +68,11 @@ class ApiClient {
     // Reports a Bluetooth lock/unlock done without the phone: "ev=unlock&at=…".
     function sendEvent(payload as String, cb as ApiCallback) as Void {
         send(Communications.HTTP_REQUEST_METHOD_POST, "POST", "/v1/events", { "p" => payload }, payload, cb);
+    }
+
+    // The Bluetooth debug log, a few lines at a time (log only on the server).
+    function sendDebug(payload as String, cb as ApiCallback) as Void {
+        send(Communications.HTTP_REQUEST_METHOD_POST, "POST", "/v1/debug", { "p" => payload }, payload, cb);
     }
 
     function getJob(id as String, cb as ApiCallback) as Void {
@@ -66,7 +89,7 @@ class ApiClient {
                           cb as ApiCallback) as Void {
         if (_cb != null) {
             if (_queued == null) {
-                _queued = [httpMethod, methodName, path, params, signPayload, cb];
+                _queued = [httpMethod, methodName, path, params, signPayload, cb, System.getTimer()];
             } else {
                 cb.invoke(ERR_BUSY, null);
             }
@@ -116,6 +139,12 @@ class ApiClient {
         if (_cb == null && _queued != null) {
             var q = _queued as Array;
             _queued = null;
+            if (System.getTimer() - (q[6] as Number) > QUEUE_MAX_MS) {
+                // Waited too long behind a slow request: what you pressed back
+                // then must not go out now (it would be signed as fresh).
+                (q[5] as ApiCallback).invoke(ERR_BUSY, null);
+                return;
+            }
             send(q[0] as Communications.HttpRequestMethod, q[1] as String, q[2] as String,
                  q[3] as Dictionary or Null, q[4] as String or Null, q[5] as ApiCallback);
         }
@@ -216,6 +245,29 @@ module Errors {
     function needsAction(code as Number) as Boolean {
         return code == 401 || code == ApiClient.ERR_NO_SERVER || code == ApiClient.ERR_NOT_PAIRED ||
                code == Communications.SECURE_CONNECTION_REQUIRED;
+    }
+
+    // The request certainly never left the watch: no phone link, the phone's
+    // queue full, our own checks (busy, no server, not paired).
+    function neverSent(code as Number) as Boolean {
+        return code == Communications.BLE_CONNECTION_UNAVAILABLE || code == Communications.BLE_QUEUE_FULL ||
+               code == ApiClient.ERR_BUSY || code == ApiClient.ERR_NO_SERVER || code == ApiClient.ERR_NOT_PAIRED;
+    }
+
+    // No usable answer from the server (the above, or no internet, timeouts,
+    // 5xx). It MAY still have reached the server: only lock switches then
+    // (see Lock.phoneMayHandOver). A refusal the server made (4xx: revoked,
+    // not allowed, too many) is never one.
+    function neverReached(code as Number) as Boolean {
+        return (code < 0 && code != Communications.SECURE_CONNECTION_REQUIRED) || code == 0 || code >= 500;
+    }
+
+    // A failed job whose command most likely never reached the car (car didn't
+    // wake / no signal, Tesla login, the server's key missing, may-have-run).
+    // Not: "disabled" or "expired" (the server's own rules) or bad arguments.
+    function jobCanHandOver(e as String) as Boolean {
+        return e.equals("asleep") || e.equals("maybe") || e.equals("tesla_auth") ||
+               e.equals("key_missing") || e.equals("failed");
     }
 
     // Job error codes from server/internal/worker.

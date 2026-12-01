@@ -9,7 +9,18 @@
  No phone:       Watch ──Bluetooth (a few metres)──────────────▶ Car     (lock / unlock only)
 ```
 
-The watch uses the Bluetooth path **only when the phone is not connected**. The button then reads e.g. `Hold to unlock · BT`. With the phone in your pocket at the car, just use your Tesla phone key as usual.
+You don't pick the path: the home button does.
+
+| Situation | Lock / Unlock goes |
+|---|---|
+| No phone | Bluetooth |
+| Phone connected, and the car just answered the watch over Bluetooth (it's near) | Bluetooth (no internet, no waking the car) |
+| Phone connected, car not heard over Bluetooth | Phone → server |
+| **Lock**: the phone way didn't work (no internet, phone silent 12 s, server down, car didn't wake, …) | **switches to Bluetooth by itself**; the screen says `Phone can't reach car. Trying Bluetooth…` |
+| **Unlock**: the request certainly never left the watch (no phone link, still waiting behind another request), or the server's attempt ended without confirming it (car didn't wake, …), within 45 s of your press | switches to Bluetooth the same way |
+| Bluetooth found no car before sending anything (lock; unlock within 45 s) | switches to the phone (`Car not near. Trying phone…`) |
+
+You can always see which way it goes, and a press always goes the way shown: the home screen's top line says **via phone** (phone icon) or **via Bluetooth** (Bluetooth icon, blue), and the big button carries the same icon. The progress screen says it too, under the title, and changes if the watch switches. It switches **once** at most, and never does the opposite of what you asked (lock and unlock are safe to repeat). Unlock is stricter on purpose: if the phone request **might** still reach your server (a timeout, a slow phone), the watch does not also unlock over Bluetooth, so there's never an unlock the watch says failed, or one long after you gave up waiting. Your server's **refusals are never bypassed**: a revoked watch, a feature switched off, a too-old request or a rate limit shows the error instead. It doesn't switch after you said no to the watch's Bluetooth prompt or pressed BACK. The unlock checks (allowed, on your wrist, hold) are done once, before either way. With the phone there, a Bluetooth unlock is reported to your server (and emailed) before the app closes. Right after a phone unlock (2 min, unless the server confirmed it), Lock goes through the phone too, so your server keeps the two in order.
 
 > ⚠️ **Never leave your phone in the car.** If it's a Tesla phone key, the car can open for anyone who pulls the handle while it's inside. The watch reminds you at the end of setup and under *Bluetooth key → Safety tips*.
 
@@ -34,8 +45,8 @@ Then, strongly recommended: **turn on PIN to Drive** (car: *Controls → Safety 
 
 **Tip: open the app with one press.** On the watch: *Settings → System → Hot Keys* → pick a button hold → **Tesla Remote**. Then it's: hold that button, then hold START.
 
-What happens when you open the app without the phone:
-1. The watch asks the car over Bluetooth "locked or not?" (read only; it never wakes the car or unlocks). The line above the button shows `Checking car over BT…`, then `Lock state from car (BT)`.
+What happens when you open the app (with the Bluetooth key set up):
+1. The watch asks the car over Bluetooth "locked or not?" (read only; it never wakes the car or unlocks). Without the phone, the line above the button shows `Checking car over BT…`, then `Lock state from car (BT)`. With the phone, the answer updates the lock state and stays on screen while it's fresh (1 min), even if a refresh brings Tesla's older copy. A lock/unlock the car **confirmed** (either way) is kept until a **newer** copy arrives from Tesla's servers (e.g. after you used the Tesla app). The automatic read pauses for a minute after it fails (car away) and stops after you say no to the watch's Bluetooth prompt, until a Bluetooth action you start works.
 2. The big button now offers the right action, and the connection stays up for 30 s, so your press acts at once.
 3. After ✅ and a buzz, the app **closes itself** (you're about to drive or run). ✅ only appears when the car's **signed** reply says it's done. If the reply is lost, you see **"Not confirmed by car · Check the car before you leave."**, and your server emails you once the phone is back.
 
@@ -65,7 +76,16 @@ What happens when you open the app without the phone:
 | Your car's name | Often "not seen": Garmin watches don't read the part of the signal that holds the name. That's fine; the watch then uses the Tesla beacon |
 | Other Tesla names | Other Teslas nearby that the watch could identify (never used) |
 
-**Debug log** (*Bluetooth key → Debug log*) lists the steps of the last tries (up to 150 lines, kept across app restarts). Each try starts with a yellow `== action time` line. The other lines show seconds since that start and one step: the scan (adverts heard, Tesla beacons with signal strength, whether your car's name was seen), which car was picked, connecting, subscribing, each message sent and received (size and protobuf field numbers only), the handshake and reply checks, and the final result. UP/DOWN scrolls, START clears it. It never records keys, the VIN or message contents. When something fails, photograph the screens and send them.
+**Debug log** (*Bluetooth key → Debug log*) lists the steps of the last tries (up to 150 lines, kept across app restarts). Each try starts with a yellow `== action time` line. The other lines show seconds since that start and one step: the scan (adverts heard, Tesla beacons with signal strength, whether your car's name was seen), which car was picked, connecting, subscribing, each message sent and received (size and protobuf field numbers only), the handshake and reply checks, and the final result. UP/DOWN scrolls, START clears it. It never records keys, the VIN or message contents.
+
+**No photos needed:** whenever the phone is connected, the watch sends the new lines to your server by itself (after each Bluetooth try, when the home screen loads, and when you open the Debug log). The bottom line of the Debug log says `sent` or `N to send`. On your computer:
+
+```bash
+make -C tesla-remote watch-log            # last 24 h
+make -C tesla-remote watch-log SINCE=2h
+```
+
+It waits for the phone app to be idle, so a Lock press waits behind at most one small upload; and a press that had to wait more than 10 s is never sent late: it switches to Bluetooth (or fails) instead. Lines the phone couldn't send yet stay on the watch until next time.
 
 Hold-to-unlock and *Unlock only on wrist* apply here too, and so does the server's `unlock` switch (the watch remembers it from the last status).
 
@@ -84,9 +104,10 @@ The simulator build has a **pretend car** for the Bluetooth key, so every screen
 
 1. Terminal 1: `make -C tesla-remote local`. Terminal 2: `make -C tesla-remote/watch sim`.
 2. With the phone "connected" (simulator *Settings → Connection Type → BLE → Connected*), open the app once (it learns the VIN).
-3. *Connection Type → BLE → Not Connected* → press the grey button → *Set up* → START → START.
-4. Home shows `Lock state from car (BT)` and `Hold to unlock · BT`. DOWN → *Lock · Bluetooth* → ✅ → the app closes.
-5. Back to *Connected* and reopen: the server log shows `ble_action` (the report).
+3. *Connection Type → BLE → Not Connected* → press the grey button → *Set up* → START → START → ✅ → back to home by itself, with "Bluetooth key ready".
+4. Home shows `Lock state from car (BT)`, **via Bluetooth** at the top, and the Bluetooth icon on `Hold to unlock`. DOWN → *Lock · Bluetooth* → ✅ → the app closes.
+5. With the phone connected, home also says **via Bluetooth** (the pretend car is always near). To see the phone→Bluetooth switch, stop the local server and press Lock before the Bluetooth read finishes.
+6. Back to *Connected* and reopen: the server log shows `ble_action` (the report).
 
 The pretend car lives in `watch/source-sim/`, which only `sim.jungle` includes. The watch build (`monkey.jungle`) uses `source-real/` instead, so a real watch can never talk to a pretend car.
 

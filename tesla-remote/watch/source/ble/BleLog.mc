@@ -88,6 +88,10 @@ class BleLogSender {
     function initialize() {
     }
 
+    function isSending() as Boolean {
+        return _sending;
+    }
+
     function flush() as Void {
         if (_sending) {
             return;

@@ -101,7 +101,8 @@
 
     <!-- Bluetooth key (phone-free lock/unlock) -->
     <string id="BtKey">Bluetooth key</string>
-    <string id="BtLabel">$1$ · BT</string>
+    <string id="ViaBt">via Bluetooth</string>
+    <string id="ViaPhone">via phone</string>
     <string id="BtReady">Ready</string>
     <string id="BtNotSetUp">Phone-free lock</string>
     <string id="BtSetUp">Set up</string>
@@ -121,7 +122,10 @@
     <string id="BtTapCard">Tap key card on the console, then Confirm on the car screen.</string>
     <string id="BtTapHint">Then press START</string>
     <string id="BtAllSet">Works without your phone now. Never leave the phone in the car.</string>
-    <string id="BtDoneHint">BACK to finish</string>
+    <string id="BtDoneHint">Back to home…</string>
+    <string id="BtKeyReady">Bluetooth key ready</string>
+    <string id="NoteTryingBt">Phone can't reach car. Trying Bluetooth…</string>
+    <string id="NoteTryingPhone">Car not near. Trying phone…</string>
     <string id="BtNotAddedYet">Not added yet. START to try again.</string>
     <string id="BtErrNotFound">Car not found. Get closer.</string>
     <string id="BtErrNotPaired">Key not on the car</string>
@@ -191,6 +195,8 @@
     <string id="BtDebugSub">Steps of the last tries</string>
     <string id="BtDebugEmpty">Nothing logged yet. Try Scan test, Set up or Lock, then come back.</string>
     <string id="BtDebugClear">Clear the debug log?</string>
+    <string id="DbgAllSent">sent</string>
+    <string id="DbgToSend">$1$ to send</string>
     <string id="BtScanSub">What the watch sees</string>
     <string id="BtScanDevices">Devices seen</string>
     <string id="BtScanNamed">named</string>

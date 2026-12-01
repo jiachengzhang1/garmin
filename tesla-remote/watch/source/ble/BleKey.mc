@@ -1,6 +1,7 @@
 import Toybox.Application;
 import Toybox.Cryptography;
 import Toybox.Lang;
+import Toybox.Time;
 import Toybox.Timer;
 
 typedef BleStep as Method(step as Symbol) as Void;
@@ -23,6 +24,31 @@ module BleKeyStore {
 
     function setReady(on as Boolean) as Void {
         Storage.setValue("bleReady", on);
+    }
+
+    // The home screen's automatic lock-state read must not nag or drain:
+    // none for a minute after one failed (car away: each app open would scan
+    // 35 s), and none at all after you said no to the watch's Bluetooth
+    // prompt, until a Bluetooth lock/unlock/check you started works.
+    function autoReadAllowed() as Boolean {
+        var off = Storage.getValue("bleNoAuto");
+        if (off instanceof Boolean && off) {
+            return false;
+        }
+        var at = Storage.getValue("bleFailAt");
+        return !(at instanceof Number) || Time.now().value() - at >= 60 || Time.now().value() < at;
+    }
+
+    function autoReadFailed(declined as Boolean) as Void {
+        Storage.setValue("bleFailAt", Time.now().value());
+        if (declined) {
+            Storage.setValue("bleNoAuto", true);
+        }
+    }
+
+    function autoReadOk() as Void {
+        Storage.deleteValue("bleFailAt");
+        Storage.deleteValue("bleNoAuto");
     }
 
     function saveVin(v as String) as Void {

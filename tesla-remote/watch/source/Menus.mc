@@ -179,7 +179,7 @@ class ActionsDelegate extends WatchUi.Menu2InputDelegate {
         } else if (id == :refresh) {
             Commands.run("cmd=refresh", Menus.str(Rez.Strings.RefreshLive));
         } else if (id == :ble) {
-            BleUi.openMenu();
+            BleUi.openMenu(1); // above the Actions menu
         } else if (id == :settings) {
             Menus.openSettings();
         }

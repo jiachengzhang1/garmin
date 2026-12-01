@@ -11,6 +11,9 @@ import Toybox.WatchUi;
 // slow part (waking the car) in the background. We check the job every 2 s and
 // show plain-language steps: Sending → Waking car → Talking to car → Done.
 typedef DoneCallback as Method(ok as Boolean) as Void;
+// The phone way didn't reach the car: may another way (Bluetooth) take over?
+// stage = Lock.NOT_SENT / MAYBE_SENT / JOB_ENDED (see Lock.phoneMayHandOver).
+typedef HandOver as Method(title as String, hint as String or Null, phone as Boolean, stage as Number) as Boolean;
 
 var gStatusStale as Boolean = false;
 
@@ -67,6 +70,12 @@ class CommandRunner {
 
     const POLL_MS = 2000;
     const GIVE_UP_SEC = 120; // server always answers within ~105 s
+    const ACCEPT_WAIT_MS = 12000; // with a hand-over: the phone's this slow, it isn't really there
+
+    // Optional: asked before showing a failure that means "never reached the car".
+    var handOver as HandOver or Null = null;
+    private var _acceptTimer as Later or Null = null;
+    private var _acceptCb as ApiCallback or Null = null; // the exact callback we queued with (to find/drop it)
 
     private var _payload as String;
     private var _view as ProgressView;
@@ -86,19 +95,70 @@ class CommandRunner {
 
     function start() as Void {
         _started = Time.now().value();
+        _view.setRoute(:phone);
         _view.setStep(ProgressView.STEP_SENDING, null);
-        getApi().sendCommand(_payload, method(:onAccepted));
+        if (handOver != null) {
+            _acceptTimer = new Later();
+            (_acceptTimer as Later).start(method(:onAcceptSlow), ACCEPT_WAIT_MS, false);
+        }
+        _acceptCb = method(:onAccepted);
+        getApi().sendCommand(_payload, _acceptCb as ApiCallback);
+    }
+
+    // Connected to the phone "on paper", but no answer: hand over rather than
+    // wait for Garmin's own timeout. (If the request does get through later,
+    // the server runs it too: lock/unlock are safe to repeat.)
+    function onAcceptSlow() as Void {
+        _acceptTimer = null;
+        if (_cancelled || _finished || _job != null) {
+            return;
+        }
+        // Still waiting behind another request = certainly never sent.
+        var queued = _acceptCb != null && getApi().isQueued(_acceptCb as ApiCallback);
+        tryHandOver(WatchUi.loadResource(Rez.Strings.ErrPhoneSilent) as String,
+            WatchUi.loadResource(Rez.Strings.HintPhoneSilent) as String, true, queued ? Lock.NOT_SENT : Lock.MAYBE_SENT);
     }
 
     function onAccepted(code as Number, data as Dictionary or Null) as Void {
+        stopAcceptTimer();
         if (_cancelled) {
             return;
         }
         if (code == 202 && data != null && data["job"] instanceof String) {
             _job = data["job"] as String;
             schedule();
-        } else {
+        } else if (!Errors.neverReached(code) ||
+                   !tryHandOver(Errors.http(code, data), Errors.hint(code, data), Errors.isPhone(code),
+                       Errors.neverSent(code) ? Lock.NOT_SENT : Lock.MAYBE_SENT)) {
             fail(Errors.http(code, data), Errors.hint(code, data), Errors.isPhone(code));
+        }
+    }
+
+    // True if another way took over: this runner then stops quietly.
+    private function tryHandOver(title as String, hint as String or Null, phone as Boolean, stage as Number) as Boolean {
+        if (handOver == null || !(handOver as HandOver).invoke(title, hint, phone, stage)) {
+            return false;
+        }
+        dropMine(); // still waiting behind another request: never send it late
+        stopTimer();
+        stopAcceptTimer();
+        _cancelled = true;
+        _finished = true;
+        gStatusStale = true;
+        return true;
+    }
+
+    // Our request, if it's still waiting its turn, never goes out.
+    private function dropMine() as Void {
+        if (_acceptCb != null && _job == null) {
+            getApi().dropQueued(_acceptCb as ApiCallback);
+        }
+    }
+
+    private function stopAcceptTimer() as Void {
+        if (_acceptTimer != null) {
+            (_acceptTimer as Later).stop();
+            _acceptTimer = null;
         }
     }
 
@@ -113,10 +173,11 @@ class CommandRunner {
             return;
         }
         if (Time.now().value() - _started > GIVE_UP_SEC) {
-            if (_phoneLost && !System.getDeviceSettings().phoneConnected) {
-                fail(WatchUi.loadResource(Rez.Strings.ErrLostPhone) as String, WatchUi.loadResource(Rez.Strings.HintLostPhone) as String, true);
-            } else {
-                fail(WatchUi.loadResource(Rez.Strings.ErrGaveUp) as String, WatchUi.loadResource(Rez.Strings.HintGaveUp) as String, false);
+            var lost = _phoneLost && !System.getDeviceSettings().phoneConnected;
+            var t = WatchUi.loadResource(lost ? Rez.Strings.ErrLostPhone : Rez.Strings.ErrGaveUp) as String;
+            var h = WatchUi.loadResource(lost ? Rez.Strings.HintLostPhone : Rez.Strings.HintGaveUp) as String;
+            if (!tryHandOver(t, h, lost, Lock.MAYBE_SENT)) { // the job may still run on the server
+                fail(t, h, lost);
             }
             return;
         }
@@ -149,7 +210,9 @@ class CommandRunner {
             finish(true, null);
         } else if (s.equals("failed")) {
             var e = data["e"] instanceof String ? data["e"] as String : "";
-            fail(Errors.job(e), Errors.jobHint(e), false);
+            if (!Errors.jobCanHandOver(e) || !tryHandOver(Errors.job(e), Errors.jobHint(e), false, Lock.JOB_ENDED)) {
+                fail(Errors.job(e), Errors.jobHint(e), false);
+            }
         } else {
             _view.setStep(s.equals("waking") ? ProgressView.STEP_WAKING : (s.equals("sending") ? ProgressView.STEP_TALKING : ProgressView.STEP_SENDING), null);
             schedule();
@@ -193,6 +256,8 @@ class CommandRunner {
         }
         _cancelled = true;
         stopTimer();
+        stopAcceptTimer();
+        dropMine(); // BACK before it was even sent: never send it later
         _view.stopSpinner();
     }
 
@@ -219,6 +284,7 @@ class ProgressView extends WatchUi.View {
     private var _msg as String or Null = null;
     private var _note as String or Null = null;
     private var _hint as String or Null = null;   // failure: what to do about it
+    private var _route as Symbol or Null = null;  // :phone or :ble: which way it's going (shown under the title)
     private var _phoneIcon as Boolean = false;    // failure caused by the phone link
     private var _angle as Number = 0;
     private var _spin as Later or Null = null;
@@ -266,6 +332,12 @@ class ProgressView extends WatchUi.View {
         _phoneIcon = phone;
     }
 
+    // Which way this goes: :phone or :ble. Changes when a lock/unlock switches.
+    function setRoute(route as Symbol) as Void {
+        _route = route;
+        WatchUi.requestUpdate();
+    }
+
     function setNote(note as String or Null) as Void {
         _note = note;
         WatchUi.requestUpdate();
@@ -281,6 +353,11 @@ class ProgressView extends WatchUi.View {
 
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, h * 0.2, Graphics.FONT_SMALL, _title, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        if (_route != null) {
+            var ble = _route == :ble;
+            Draw.route(dc, cx, (h * 0.29).toNumber(), WatchUi.loadResource(ble ? Rez.Strings.ViaBt : Rez.Strings.ViaPhone) as String,
+                ble, ble ? Graphics.COLOR_BLUE : Graphics.COLOR_WHITE);
+        }
 
         if (_step == STEP_DONE) {
             Draw.checkMark(dc, cx, cy - 10, 40);

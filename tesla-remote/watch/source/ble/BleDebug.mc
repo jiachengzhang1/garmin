@@ -9,9 +9,13 @@ import Toybox.Time.Gregorian;
 // and printed (a sideloaded app's prints land in GARMIN/APPS/LOGS/ on the watch).
 // Never logs keys, session keys or the VIN: only steps, sizes, signal
 // strengths, error codes and message field numbers.
+// Also sent to your server through the phone (DebugUploader), so you can read
+// it with `make watch-log` instead of photographing the watch. The lines not
+// sent yet are always the newest ones; "dbgN" counts them.
 module BleDebug {
 
     const KEY = "dbg";
+    const KEY_UNSENT = "dbgN";
     const MAX = 150;
 
     var _lines as Array<String> or Null = null;
@@ -46,6 +50,7 @@ module BleDebug {
     function clear() as Void {
         _lines = [] as Array<String>;
         save();
+        setUnsent(0);
     }
 
     function put(line as String) as Void {
@@ -56,6 +61,50 @@ module BleDebug {
             _lines = l.slice(l.size() - MAX, null);
         }
         save();
+        setUnsent(unsentCount() + 1);
+    }
+
+    // How many of the newest lines haven't reached the server yet.
+    function unsentCount() as Number {
+        var n = Storage.getValue(KEY_UNSENT);
+        var size = lines().size();
+        if (!(n instanceof Number) || n < 0) {
+            return 0;
+        }
+        return n > size ? size : n;
+    }
+
+    function setUnsent(n as Number) as Void {
+        try {
+            Storage.setValue(KEY_UNSENT, n > MAX ? MAX : n);
+        } catch (e) {
+        }
+    }
+
+    // The oldest unsent lines, up to maxLines and about maxChars in all.
+    function nextUnsent(maxLines as Number, maxChars as Number) as Array<String> {
+        var l = lines();
+        var from = l.size() - unsentCount();
+        var out = [] as Array<String>;
+        var chars = 0;
+        for (var i = from; i < l.size() && out.size() < maxLines; i++) {
+            var line = l[i];
+            if (line.length() > 150) {
+                line = line.substring(0, 150) as String;
+            }
+            if (out.size() > 0 && chars + line.length() + 1 > maxChars) {
+                break;
+            }
+            out.add(line);
+            chars += line.length() + 1;
+        }
+        return out;
+    }
+
+    // The server has the oldest n unsent lines.
+    function markSent(n as Number) as Void {
+        var left = unsentCount() - n;
+        setUnsent(left < 0 ? 0 : left);
     }
 
     function save() as Void {
