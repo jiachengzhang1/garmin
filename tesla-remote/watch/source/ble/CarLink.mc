@@ -12,4 +12,6 @@ typedef CarLink as interface {
     function close() as Void;
     // This car isn't ours: try the next one found, if any (true = trying).
     function tryAnother() as Boolean;
+    // A car was found and is being connected (so a timeout isn't "not found").
+    function found() as Boolean;
 };

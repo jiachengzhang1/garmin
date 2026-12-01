@@ -82,6 +82,12 @@ class BleScanView extends WatchUi.View {
 
     function onShow() as Void {
         if (_probe != null) {
+            // Back after a notification or prompt covered it: carry on scanning.
+            if (_left > 0) {
+                BluetoothLowEnergy.setDelegate(_probe as BleScanProbe);
+                BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_SCANNING);
+                _tick.start(method(:onTick), 1000, true);
+            }
             return;
         }
         var vin = BleKeyStore.vin();
@@ -122,9 +128,12 @@ class BleScanView extends WatchUi.View {
         }
     }
 
+    // Covered (notification, prompt) or left: pause; onShow resumes it.
     function onHide() as Void {
-        stop();
-        _left = 0;
+        _tick.stop();
+        if (_probe != null && !_stopped) {
+            BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_OFF);
+        }
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {

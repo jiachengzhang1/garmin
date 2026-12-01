@@ -38,6 +38,10 @@ module BleKeyStore {
     }
 
     function forget() as Void {
+        if (gBle != null) {
+            (gBle as BleKey).cancel(); // it still holds the old key in memory
+            gBle = null;
+        }
         TeslaKey.forget();
         Storage.deleteValue("bleReady");
         clearCarPin();
@@ -68,6 +72,9 @@ class BleKey {
     const CONNECT_MS = 35000;   // finding + connecting (incl. the watch's "Continue" prompt)
     const REPLY_MS = 8000;      // each answer from the car
     const COMMAND_TTL_S = 15;   // a sent command is void after this
+    const BUSY_RETRY_MS = 1000; // car busy (waking up): send a fresh command after this
+    const MAX_BUSY = 4;         // ... at most this many times, within COMMAND_TTL_S
+    const ACCEPT_MS = 3000;     // after a signed "accepted", wait this long for the final reply
 
     private var _vin as String;
     private var _link as CarLink;
@@ -90,6 +97,11 @@ class BleKey {
     private var _timer as Later or Null = null;
     // One action may wait behind a :status read (e.g. you press Unlock while it reads).
     private var _next as Array or Null = null;
+    private var _tries as Number = 0;        // busy retries in this action
+    private var _retry as Later or Null = null;
+    private var _accepted as Boolean = false; // the car signed "accepted" for this command
+    private var _sentStep as Boolean = false; // :sent reported (log once, even with retries)
+    private var _cmdStart as Number = 0;
 
     function initialize(vin as String) {
         _vin = vin;
@@ -125,6 +137,9 @@ class BleKey {
         _onStep = onStep;
         _onDone = onDone;
         _keepMs = keepMs;
+        _tries = 0;
+        _accepted = false;
+        _sentStep = false;
         // The key is made on first setup; a :status read uses it too (for the
         // handshake that proves which car answered) but never creates it.
         if (_kp == null && (action != :status || TeslaKey.exists())) {
@@ -154,6 +169,7 @@ class BleKey {
 
     function close() as Void {
         stopTimer();
+        stopRetry();
         stopIdle();
         _connected = false;
         _connecting = false;
@@ -165,10 +181,13 @@ class BleKey {
         _connected = true;
         if (_action != null) {
             perform();
+        } else {
+            close(); // a late connect after a cancel/timeout: nobody is waiting for it
         }
     }
 
     private function perform() as Void {
+        stopRetry();
         var action = _action as Symbol;
         _routing = Bytes.random(16);
         _uuid = Bytes.random(16);
@@ -234,7 +253,18 @@ class BleKey {
         if (_phase == :handshake) {
             var err = _session.acceptSessionInfo(message, _kp as Cryptography.KeyPair, _uuid);
             BleDebug.add("handshake: " + (err == null ? "ok" : err as String) + (_session.notPaired ? " (signed not-paired)" : ""));
-            if (err != null && _link.tryAnother()) {
+            if ("fault1".equals(err)) {
+                // Busy: a waking car says "try again". Still our car, just not ready.
+                if (retryLater()) {
+                    return;
+                }
+                finish(false, "busy");
+                return;
+            }
+            // Your pinned car signed "this key isn't on my list": it IS your car,
+            // so don't go looking for another one; report it.
+            var ourCarSaidSo = _session.notPaired && _session.pinnedCar != null;
+            if (err != null && !ourCarSaidSo && _link.tryAnother()) {
                 // Found by beacon only, and this car isn't ours (or won't talk
                 // to us): the link moves on to the next car it saw.
                 stopTimer();
@@ -274,25 +304,79 @@ class BleKey {
                 finish(false, "no_pin"); // never lock/unlock an unverified car
                 return;
             }
-            var rke = _action == :unlock ? TeslaProto.RKE_UNLOCK : TeslaProto.RKE_LOCK;
-            _uuid = Bytes.random(16);
-            _phase = :command;
-            startTimer(REPLY_MS);
-            if (_onStep != null) {
-                (_onStep as BleStep).invoke(:sent); // from here on it may happen: log it
-            }
-            _link.send(_session.command(TeslaProto.rkePlain(rke), _pub, _routing, _uuid,
-                Bytes.random(12), _session.carNow() + COMMAND_TTL_S));
+            _cmdStart = System.getTimer();
+            sendCommand();
         } else if (_phase == :command) {
             var err = _session.checkReply(message);
-            BleDebug.add("reply check: " + (err == null ? "ok (signed)" : err as String));
+            BleDebug.add("reply check: " + (err == null ? "done (signed)" : err as String));
             if ("unconfirmed".equals(err)) {
-                return; // unsigned: ignore it and wait for the car's signed reply (or time out)
+                return; // unsigned: proves nothing, wait for the car's signed reply (or time out)
+            }
+            if ("accepted".equals(err)) {
+                // Signed "accepted": the car took it. Tesla's library waits for the
+                // final reply (no commandStatus); give it a moment.
+                _accepted = true;
+                startTimer(ACCEPT_MS);
+                return;
+            }
+            if ("busy".equals(err)) {
+                if (retryLater()) {
+                    return;
+                }
             }
             if ("fault3".equals(err) || "fault4".equals(err)) {
-                err = "not_paired"; // (unsigned, so not a reason to reset setup)
+                err = "not_paired";
             }
             finish(err == null, err == null ? "ok" : err as String);
+        }
+    }
+
+    // One signed lock/unlock (fresh counter, uuid and 15 s expiry each time).
+    private function sendCommand() as Void {
+        var rke = _action == :unlock ? TeslaProto.RKE_UNLOCK : TeslaProto.RKE_LOCK;
+        _uuid = Bytes.random(16);
+        _phase = :command;
+        _accepted = false;
+        startTimer(REPLY_MS);
+        if (_onStep != null && !_sentStep) {
+            _sentStep = true;
+            (_onStep as BleStep).invoke(:sent); // from here on it may happen: log it
+        }
+        _link.send(_session.command(TeslaProto.rkePlain(rke), _pub, _routing, _uuid,
+            Bytes.random(12), _session.carNow() + COMMAND_TTL_S));
+    }
+
+    // The car said "busy": try the same step again shortly (lock/unlock are
+    // safe to repeat). False when out of tries or time.
+    private function retryLater() as Boolean {
+        if (_tries >= MAX_BUSY || (_phase == :command && System.getTimer() - _cmdStart > COMMAND_TTL_S * 1000)) {
+            return false;
+        }
+        _tries++;
+        BleDebug.add("car busy: retry " + _tries.toString() + " in " + BUSY_RETRY_MS.toString() + " ms");
+        stopTimer();
+        stopRetry();
+        _retry = new Later();
+        (_retry as Later).start(method(:onRetry), BUSY_RETRY_MS, false);
+        return true;
+    }
+
+    function onRetry() as Void {
+        _retry = null;
+        if (_action == null || !_connected) {
+            return;
+        }
+        if (_phase == :command) {
+            sendCommand();
+        } else {
+            perform(); // handshake again (fresh routing address and request id)
+        }
+    }
+
+    private function stopRetry() as Void {
+        if (_retry != null) {
+            (_retry as Later).stop();
+            _retry = null;
         }
     }
 
@@ -308,7 +392,13 @@ class BleKey {
     function onTimeout() as Void {
         _timer = null;
         var connecting = _phase == :connecting;
-        BleDebug.add("timeout in phase " + BleDebug.sym(_phase));
+        BleDebug.add("timeout in phase " + BleDebug.sym(_phase) + (_accepted ? " (after signed accept)" : ""));
+        if (_phase == :command && _accepted) {
+            // The car signed "accepted" for this exact command; the final reply
+            // didn't come. That signature is the car's own word: count it.
+            finish(true, "ok");
+            return;
+        }
         if (_phase == :handshake && _link.tryAnother()) {
             // This car never answered: maybe not ours. Try the next one seen.
             _connected = false;
@@ -317,10 +407,13 @@ class BleKey {
             startTimer(CONNECT_MS);
             return;
         }
+        // Found a car but it never got ready (e.g. the watch's "Continue" prompt
+        // left open): say so, rather than "not found".
+        var code = connecting ? (_link.found() ? "no_answer" : "not_found") : "timeout";
         if (connecting) {
             close(); // stop scanning
         }
-        finish(false, connecting ? "not_found" : "timeout");
+        finish(false, code);
     }
 
     private function finish(ok as Boolean, code as String) as Void {
@@ -328,6 +421,7 @@ class BleKey {
             return;
         }
         stopTimer();
+        stopRetry();
         BleDebug.add("done: " + (ok ? "OK " : "FAIL ") + code);
         var done = _onDone as BleDone;
         var finished = _action as Symbol;
@@ -396,7 +490,7 @@ function bleKey() as BleKey or Null {
     }
     if (gBle == null || !(gBle as BleKey).vin().equals(vin)) {
         if (gBle != null) {
-            (gBle as BleKey).close();
+            (gBle as BleKey).cancel(); // ends any running action with a result
         }
         gBle = new BleKey(vin as String);
     }

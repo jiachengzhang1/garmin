@@ -132,6 +132,11 @@
     <string id="HintBtUnconfirmed">Check the car before you leave.</string>
     <string id="BtErrNoPin">Set up the key again</string>
     <string id="BtErrWrongCar">Not your car</string>
+    <string id="BtErrDoorOpen">Car refused: a door or trunk is open</string>
+    <string id="BtErrNotPark">Car refused: not in Park</string>
+    <string id="BtErrRefused">Car refused it</string>
+    <string id="BtErrNoAnswer">Car found, but no answer</string>
+    <string id="HintBtNoAnswer">Choose Continue if the watch asks, then retry.</string>
     <string id="BtErrDeclined">Not allowed. Choose Continue when the watch asks.</string>
     <string id="HintBtDeclined">When the watch asks, choose Continue.</string>
     <string id="HintBtWrongCar">Key changed? Set up again in the car.</string>
@@ -170,7 +175,7 @@
     <string id="BtNotReadyLine">Bluetooth key not set up</string>
     <string id="PhoneBack">Phone connected</string>
     <string id="BtStateChecking">Checking car over BT…</string>
-    <string id="BtStateLive">Your car, via BT</string>
+    <string id="BtStateLive">Lock state via BT</string>
     <string id="BtStateAway">Car not in BT range</string>
     <string id="NeedsPhone">Needs phone</string>
     <string id="NeedsPhoneTitle">Needs your phone</string>

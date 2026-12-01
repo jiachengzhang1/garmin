@@ -22,6 +22,8 @@ class HomeView extends WatchUi.View {
     private var _fetched as Boolean = false;
     // Lock state read over Bluetooth (phone away): :none, :checking, :live, :away, :error
     private var _bleState as Symbol = :none;
+    private var _bleFailAt as Number = 0;      // when the last automatic read failed
+    private var _bleDeclined as Boolean = false; // you declined the watch's Bluetooth prompt
 
     function initialize() {
         View.initialize();
@@ -175,6 +177,13 @@ class HomeView extends WatchUi.View {
         if (phoneOk() || !BleKeyStore.ready() || _bleState == :checking) {
             return;
         }
+        // Automatic reads must not nag: none after you declined the watch's
+        // "open connection" prompt (it would just ask again), and none for a
+        // minute after one failed (each return to this screen would retry).
+        // Pressing lock/unlock always tries.
+        if (_bleDeclined || ((_bleState == :error || _bleState == :away) && System.getTimer() - _bleFailAt < 60000)) {
+            return;
+        }
         var k = bleKey();
         if (k == null || (k as BleKey).isBusy()) {
             return;
@@ -212,6 +221,8 @@ class HomeView extends WatchUi.View {
             _bleState = :live;
         } else {
             _bleState = code.equals("not_found") ? :away : :error;
+            _bleFailAt = System.getTimer();
+            _bleDeclined = code.equals("declined");
         }
         WatchUi.requestUpdate();
     }

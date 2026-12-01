@@ -30,6 +30,9 @@ class AesGcm {
 
     // Returns the plaintext, or null if the tag doesn't match (tampered/wrong key).
     function open(nonce as ByteArray, ct as ByteArray, aad as ByteArray, expectedTag as ByteArray) as ByteArray or Null {
+        if (nonce.size() != 12 || expectedTag.size() != 16) {
+            return null;
+        }
         if (!Bytes.equal(tag(nonce, ct, aad), expectedTag)) {
             return null;
         }

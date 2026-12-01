@@ -77,6 +77,10 @@ class PretendCarLink {
         }
     }
 
+    function found() as Boolean {
+        return _open;
+    }
+
     // One pretend car, found by name.
     function tryAnother() as Boolean {
         return false;
@@ -307,9 +311,9 @@ class PretendCar {
                 Storage.setValue("pretendLocked", locked);
             }
         }
-        // Encrypted "OK" reply, bound to this request.
+        // Encrypted final reply (an empty FromVCSECMessage: done), bound to this request.
         _counter += 1;
-        var respPlain = new PbWriter().message(4, new PbWriter().uint32(1, 0)).buf;
+        var respPlain = []b;
         var reqHash = [TeslaProto.SIG_AES_GCM_PERSONALIZED]b;
         reqHash.addAll(tag as ByteArray);
         var rmeta = new TeslaProto.Meta()

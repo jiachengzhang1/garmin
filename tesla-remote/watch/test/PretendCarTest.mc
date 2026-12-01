@@ -49,8 +49,9 @@ function pretendCarFullFlow(logger as Logger) as Boolean {
     Test.assert(s.checkReply(car.handle(lock) as ByteArray) == null);
     Test.assert(car.locked == true);
 
-    // Replaying the old unlock is refused, and the car stays locked.
-    Test.assert("fault6".equals(s.checkReply(car.handle(unlock) as ByteArray)));
+    // Replaying the old unlock is refused (the pretend car's fault is unsigned,
+    // so the watch just keeps waiting), and the car stays locked.
+    Test.assert("unconfirmed".equals(s.checkReply(car.handle(unlock) as ByteArray)));
     Test.assert(car.locked == true);
 
     // A tampered command fails the car's check.
@@ -118,8 +119,12 @@ function forgedRepliesNeverCountAsDone(logger as Logger) as Boolean {
     var forged = new PbWriter().bytes(50, uuid).bytes(10, Bytes.random(8)).message(13, sig).buf;
     Test.assert("bad_signature".equals(s.checkReply(forged)));
 
-    // An unsigned error may still stop us (it can only ever mean "failed").
+    // 4. An unsigned error proves nothing either way: keep waiting (a relay
+    //    could forward the command and then fake a refusal).
     var err = new PbWriter().bytes(50, uuid).message(12, new PbWriter().uint32(2, 6)).buf;
-    Test.assert("fault6".equals(s.checkReply(err)));
+    Test.assert("unconfirmed".equals(s.checkReply(err)));
+    // 5. An unsigned "busy" may only make us send a fresh signed command.
+    var busy = new PbWriter().bytes(50, uuid).message(12, new PbWriter().uint32(1, 2).uint32(2, 1)).buf;
+    Test.assert("busy".equals(s.checkReply(busy)));
     return true;
 }

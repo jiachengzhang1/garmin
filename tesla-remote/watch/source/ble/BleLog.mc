@@ -36,7 +36,18 @@ module BleLog {
         }
         var e = list[0];
         var st = (e.size() > 2 && e[2] instanceof String) ? e[2] as String : "ok";
-        return "ev=" + (e[1] as String) + "&at=" + (e[0] as Number).toString() + "&st=" + st;
+        // The server only takes times within the last 14 days (and not ahead).
+        // A report older than that must still arrive (an unlock alert!), so
+        // send the oldest time it accepts rather than have it refused and dropped.
+        var at = e[0] as Number;
+        var now = Time.now().value();
+        var oldest = now - 13 * 24 * 3600;
+        if (at < oldest) {
+            at = oldest;
+        } else if (at > now) {
+            at = now;
+        }
+        return "ev=" + (e[1] as String) + "&at=" + at.toString() + "&st=" + st;
     }
 
     // The car confirmed the entry logged at `at`. If that "sent" entry was

@@ -2,6 +2,33 @@
 
 Version numbers follow MAJOR.MINOR.PATCH.
 
+## 0.7.3 — 2026-12-01 (watch only)
+Two independent reviews (connection flow; protocol against Tesla's Go library v0.4.1). Fixed:
+- **A signed refusal showed "Done".** The car can answer a lock/unlock it authenticated but won't
+  do (a door open, not in Park, …) with `nominalError`; the watch ignored it, showed ✅ and the
+  server emailed "unlocked". Now: "Car refused: a door or trunk is open" etc. A signed
+  `commandStatus OK` is "accepted", and the final reply (as Tesla's `executeRKEAction`) is "done".
+- **Busy car = failure.** A waking car answers "busy" (fault 1 / WAIT). The watch now sends a
+  fresh signed command after 1 s (up to 4 times within 15 s). A busy handshake no longer makes it
+  skip your own car as "not ours".
+- Unsigned faults no longer end a command as failed: they prove nothing, so the watch waits for
+  the signed answer ("Not confirmed" if none comes).
+- A trusted "key not on the car" from your pinned car is reported, instead of trying a
+  neighbour's Tesla next.
+- Late Bluetooth callbacks from an earlier attempt (a leftover connection, BACK, a timeout) no
+  longer break the next one; a late connect after a cancel is hung up.
+- Crash fixes: oversized protobuf lengths, truncated fixed64, short GCM nonce/tag, an invalid car
+  key point, exceptions from Bluetooth writes and profile registration.
+- "Remove from watch" also drops the key from memory; a VIN change ends a running action with a
+  result instead of a spinner forever.
+- Home doesn't re-read the car on every return after a failure (1 min pause), or at all after you
+  decline the watch's Bluetooth prompt (it would just ask again).
+- "Car found, but no answer" instead of "Car not found" when the car was found but the watch's
+  prompt stayed open. Scan test resumes after a notification. Old Bluetooth reports (> 14 days)
+  are still sent instead of refused and dropped.
+- Tests: 4 new reply vectors from Tesla's library (final, refusal, busy signed/unsigned), hostile
+  input, old reports (27 tests).
+
 ## 0.7.2 — 2026-12-01 (watch only)
 Second car test, read from the new debug log: the watch **found the car** (beacon at -44 dBm) and
 started connecting, then cancelled itself.

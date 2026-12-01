@@ -41,6 +41,12 @@ module BleUi {
         }
     }
 
+    // Errors only the car can produce once a command was sent: encrypted with
+    // the session key and bound to the command (see TeslaSession.checkReply).
+    function signedRefusal(code as String) as Boolean {
+        return code.find("nominal") == 0 || code.equals("rejected") || code.find("fault") == 0;
+    }
+
     // What to do about a Bluetooth error.
     function hint(code as String) as String {
         var id = Rez.Strings.HintBtLink;
@@ -59,6 +65,10 @@ module BleUi {
             id = Rez.Strings.HintBtWrongCar;
         } else if (code.equals("declined")) {
             id = Rez.Strings.HintBtDeclined;
+        } else if (code.equals("no_answer")) {
+            id = Rez.Strings.HintBtNoAnswer;
+        } else if (code.equals("busy")) {
+            id = Rez.Strings.HintRetry;
         } else if (code.equals("rejected") || code.equals("fault7")) {
             id = Rez.Strings.HintRefused;
         } else if (code.equals("fault1")) {
@@ -87,6 +97,16 @@ module BleUi {
             id = Rez.Strings.BtErrWrongCar;
         } else if (code.equals("declined")) {
             id = Rez.Strings.BtErrDeclined;
+        } else if (code.equals("no_answer")) {
+            id = Rez.Strings.BtErrNoAnswer;
+        } else if (code.equals("busy")) {
+            id = Rez.Strings.ErrBusy;
+        } else if (code.equals("nominal2")) {
+            id = Rez.Strings.BtErrDoorOpen;
+        } else if (code.equals("nominal5")) {
+            id = Rez.Strings.BtErrNotPark;
+        } else if (code.find("nominal") == 0) {
+            id = Rez.Strings.BtErrRefused;
         } else if (code.equals("rejected") || code.equals("fault7")) {
             id = Rez.Strings.ErrFailed;
         } else if (code.equals("fault1")) {
@@ -249,10 +269,9 @@ class BleRunner {
         if (ok) {
             Cache.setLocked(_action == :lock); // the car confirmed it (signed reply)
             BleLog.markOk(_logAt, _action);    // reported to your server when the phone is back
-        } else if (_sent) {
-            // Sent, but no signed "done". Even an error reply can't be trusted
-            // here (a relay could pass the command on, then fake a refusal),
-            // so it may or may not have happened: say so.
+        } else if (_sent && !BleUi.signedRefusal(code)) {
+            // Sent, but no signed answer. It may or may not have happened: say so.
+            // (A refusal the car SIGNED is shown as it is: it didn't happen.)
             code = "unconfirmed";
         }
         if (!ok) {

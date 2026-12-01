@@ -22,6 +22,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/teslamotors/vehicle-command/pkg/protocol/protobuf/errors"
 	"github.com/teslamotors/vehicle-command/pkg/protocol/protobuf/keys"
 	"github.com/teslamotors/vehicle-command/pkg/protocol/protobuf/signatures"
 	universal "github.com/teslamotors/vehicle-command/pkg/protocol/protobuf/universalmessage"
@@ -170,29 +171,57 @@ func main() {
 	respPlain := must(proto.Marshal(&vcsec.FromVCSECMessage{SubMessage: &vcsec.FromVCSECMessage_CommandStatus{
 		CommandStatus: &vcsec.CommandStatus{OperationStatus: vcsec.OperationStatus_E_OPERATIONSTATUS_OK},
 	}}))
-	const respCounter = uint32(9)
-	var rm meta
-	rm.add(signatures.Tag_TAG_SIGNATURE_TYPE, []byte{byte(signatures.SignatureType_SIGNATURE_TYPE_AES_GCM_RESPONSE)})
-	rm.add(signatures.Tag_TAG_DOMAIN, []byte{byte(universal.Domain_DOMAIN_VEHICLE_SECURITY)})
-	rm.add(signatures.Tag_TAG_PERSONALIZATION, []byte(vin))
-	rm.addU32(signatures.Tag_TAG_COUNTER, respCounter)
-	rm.addU32(signatures.Tag_TAG_FLAGS, flags)
-	rm.add(signatures.Tag_TAG_REQUEST_HASH, append([]byte{byte(signatures.SignatureType_SIGNATURE_TYPE_AES_GCM_PERSONALIZED)}, unlockTag...))
-	rm.addU32(signatures.Tag_TAG_FAULT, 0)
-	ra := sha256.Sum256(rm.end())
-	respNonce := h("0b0a09080706050403020100")
-	rc, rt := gcmSeal(k, respNonce, respPlain, ra[:])
-	resp := &universal.RoutableMessage{
+	// signedResponse builds a reply to the unlock, encrypted and signed as the
+	// car would send it. status (may be nil) is the routing-level
+	// signedMessageStatus; its fault is part of the signed metadata.
+	signedResponse := func(plain []byte, counter uint32, status *universal.MessageStatus) *universal.RoutableMessage {
+		var rm meta
+		rm.add(signatures.Tag_TAG_SIGNATURE_TYPE, []byte{byte(signatures.SignatureType_SIGNATURE_TYPE_AES_GCM_RESPONSE)})
+		rm.add(signatures.Tag_TAG_DOMAIN, []byte{byte(universal.Domain_DOMAIN_VEHICLE_SECURITY)})
+		rm.add(signatures.Tag_TAG_PERSONALIZATION, []byte(vin))
+		rm.addU32(signatures.Tag_TAG_COUNTER, counter)
+		rm.addU32(signatures.Tag_TAG_FLAGS, flags)
+		rm.add(signatures.Tag_TAG_REQUEST_HASH, append([]byte{byte(signatures.SignatureType_SIGNATURE_TYPE_AES_GCM_PERSONALIZED)}, unlockTag...))
+		fault := status.GetSignedMessageFault()
+		if fault < 0 {
+			panic("negative fault")
+		}
+		rm.addU32(signatures.Tag_TAG_FAULT, uint32(fault)) //nolint:gosec // checked non-negative above
+		ra := sha256.Sum256(rm.end())
+		respNonce := h("0b0a09080706050403020100")
+		rc, rt := gcmSeal(k, respNonce, plain, ra[:])
+		return &universal.RoutableMessage{
+			ToDestination:       &universal.Destination{SubDestination: &universal.Destination_RoutingAddress{RoutingAddress: routing}},
+			FromDestination:     &universal.Destination{SubDestination: &universal.Destination_Domain{Domain: universal.Domain_DOMAIN_VEHICLE_SECURITY}},
+			Payload:             &universal.RoutableMessage_ProtobufMessageAsBytes{ProtobufMessageAsBytes: rc},
+			SignedMessageStatus: status,
+			SubSigData: &universal.RoutableMessage_SignatureData{SignatureData: &signatures.SignatureData{
+				SigType: &signatures.SignatureData_AES_GCM_ResponseData{AES_GCM_ResponseData: &signatures.AES_GCM_Response_Signature_Data{
+					Nonce: respNonce, Counter: counter, Tag: rt,
+				}},
+			}},
+			RequestUuid: uuid,
+			Flags:       flags,
+		}
+	}
+	resp := signedResponse(respPlain, 9, nil)
+	// The final reply (no commandStatus): Tesla's executeRKEAction is done here.
+	respFinal := signedResponse(must(proto.Marshal(&vcsec.FromVCSECMessage{})), 10, nil)
+	// Authenticated, but the car can't do it (e.g. a door open): a failure.
+	respNominal := signedResponse(must(proto.Marshal(&vcsec.FromVCSECMessage{SubMessage: &vcsec.FromVCSECMessage_NominalError{
+		NominalError: &errors.NominalError{GenericError: errors.GenericError_E_GENERICERROR_CLOSURES_OPEN},
+	}})), 11, nil)
+	// Signed "busy" (routing status WAIT): try again shortly.
+	respBusy := signedResponse([]byte{}, 12, &universal.MessageStatus{OperationStatus: universal.OperationStatus_E_OPERATIONSTATUS_WAIT})
+	// Unsigned busy fault, as a waking car (or anyone nearby) may send.
+	respBusyUnsigned := &universal.RoutableMessage{
 		ToDestination:   &universal.Destination{SubDestination: &universal.Destination_RoutingAddress{RoutingAddress: routing}},
 		FromDestination: &universal.Destination{SubDestination: &universal.Destination_Domain{Domain: universal.Domain_DOMAIN_VEHICLE_SECURITY}},
-		Payload:         &universal.RoutableMessage_ProtobufMessageAsBytes{ProtobufMessageAsBytes: rc},
-		SubSigData: &universal.RoutableMessage_SignatureData{SignatureData: &signatures.SignatureData{
-			SigType: &signatures.SignatureData_AES_GCM_ResponseData{AES_GCM_ResponseData: &signatures.AES_GCM_Response_Signature_Data{
-				Nonce: respNonce, Counter: respCounter, Tag: rt,
-			}},
-		}},
+		SignedMessageStatus: &universal.MessageStatus{
+			OperationStatus:    universal.OperationStatus_E_OPERATIONSTATUS_ERROR,
+			SignedMessageFault: universal.MessageFault_E_MESSAGEFAULT_ERROR_BUSY,
+		},
 		RequestUuid: uuid,
-		Flags:       flags,
 	}
 
 	// Add-key request (driver role), sent raw (not a RoutableMessage).
@@ -273,6 +302,10 @@ func main() {
 		{"LOCK_MSG", hex.EncodeToString(lockMsg)},
 		{"RESPONSE", hex.EncodeToString(must(proto.Marshal(resp)))},
 		{"RESPONSE_PLAIN", hex.EncodeToString(respPlain)},
+		{"RESPONSE_FINAL", hex.EncodeToString(must(proto.Marshal(respFinal)))},
+		{"RESPONSE_NOMINAL", hex.EncodeToString(must(proto.Marshal(respNominal)))},
+		{"RESPONSE_BUSY", hex.EncodeToString(must(proto.Marshal(respBusy)))},
+		{"RESPONSE_BUSY_UNSIGNED", hex.EncodeToString(must(proto.Marshal(respBusyUnsigned)))},
 		{"ADD_KEY", hex.EncodeToString(addKey)},
 		{"STATUS_REQ", hex.EncodeToString(statusReq)},
 		{"STATUS_LOCKED", hex.EncodeToString(statusReply(vcsec.VehicleLockState_E_VEHICLELOCKSTATE_LOCKED))},

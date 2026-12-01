@@ -58,15 +58,19 @@ module TeslaKey {
         }
         var le = Bytes.reverse(carPublicRaw.slice(1, 33));
         le.addAll(Bytes.reverse(carPublicRaw.slice(33, 65)));
-        var carPub = carKey(le);
-        var ka = new Cryptography.KeyAgreement({
-            :protocol => Cryptography.KEY_AGREEMENT_ECDH,
-            :privateKey => kp.getPrivateKey()
-        });
-        ka.addKey(carPub);
-        var sharedLE = ka.generateSecret() as ByteArray;
+        var sharedLE = null;
+        try {
+            var ka = new Cryptography.KeyAgreement({
+                :protocol => Cryptography.KEY_AGREEMENT_ECDH,
+                :privateKey => kp.getPrivateKey()
+            });
+            ka.addKey(carKey(le));
+            sharedLE = ka.generateSecret() as ByteArray;
+        } catch (e) {
+            return null; // not a valid P-256 point: refuse, don't crash
+        }
         var sha1 = new Cryptography.Hash({ :algorithm => Cryptography.HASH_SHA1 });
-        sha1.update(Bytes.reverse(sharedLE));
+        sha1.update(Bytes.reverse(sharedLE as ByteArray));
         return sha1.digest().slice(0, 16);
     }
 

@@ -2,6 +2,7 @@ import Toybox.Application;
 import Toybox.Cryptography;
 import Toybox.Lang;
 import Toybox.Test;
+import Toybox.Time;
 
 // Bluetooth key tests. Expected values come from `go run ./cmd/blevectors`
 // (server/), which checks itself against the worked example in Tesla's
@@ -24,6 +25,10 @@ module BleVectors {
     const LOCK_MSG = "320208023a1212102c907bd76c640d360b3027dc7404efde9a03101588d5a30eabc6f8fc9a951b11f6fd11a003025202095d6a80010a430a4104b2b6bc68c2da0665ce656815594996c62394edd8bea905fe781a754fe6a845a714330902f225e9269d466e05b349981fda9d85cc23c6fb444aa73b629105dc6e2a390a104c463f9cc0d3d26906e982ed224adde6120c000102030405060708090a0b180825690a00002a10e37fde325106341756b4efe9845b7cc4";
     const RESPONSE = "321212102c907bd76c640d360b3027dc7404efde3a0208029203101588d5a30eabc6f8fc9a951b11f6fd11a003025202a2866a244a220a0c0b0a0908070605040302010010091a1078c55f4fca6b4f9544eddabe9774e509";
     const ADD_KEY = "0a52124e82014b32002a470a430a4104b2b6bc68c2da0665ce656815594996c62394edd8bea905fe781a754fe6a845a714330902f225e9269d466e05b349981fda9d85cc23c6fb444aa73b629105dc6e20031802"; // gitleaks:allow (public test vector)
+    const RESPONSE_FINAL = "321212102c907bd76c640d360b3027dc7404efde3a0208029203101588d5a30eabc6f8fc9a951b11f6fd11a0030252006a244a220a0c0b0a09080706050403020100100a1a102dd78e1c386a7761205d07b3f5b21f2a";
+    const RESPONSE_NOMINAL = "321212102c907bd76c640d360b3027dc7404efde3a0208029203101588d5a30eabc6f8fc9a951b11f6fd11a0030252057284aa95676a244a220a0c0b0a09080706050403020100100b1a106b73001756965ef9d375aabce1f0783a";
+    const RESPONSE_BUSY = "321212102c907bd76c640d360b3027dc7404efde3a020802620208019203101588d5a30eabc6f8fc9a951b11f6fd11a0030252006a244a220a0c0b0a09080706050403020100100c1a102669aed43e4e68435b7736cc88529ef8";
+    const RESPONSE_BUSY_UNSIGNED = "321212102c907bd76c640d360b3027dc7404efde3a0208026204080210019203101588d5a30eabc6f8fc9a951b11f6fd11";
     const STATUS_REQ = "320208023a1212102c907bd76c640d360b3027dc7404efde9a03101588d5a30eabc6f8fc9a951b11f6fd1152020a00";
     const STATUS_LOCKED = "321212102c907bd76c640d360b3027dc7404efde3a02080252080a060a0010011802";
     const STATUS_UNLOCKED = "321212102c907bd76c640d360b3027dc7404efde3a02080252060a040a001802";
@@ -121,9 +126,23 @@ function bleUnlockAndLockMessageBytes(logger as Logger) as Boolean {
     var unlock = s.command(TeslaProto.rkePlain(TeslaProto.RKE_UNLOCK), pub, Bytes.fromHex(BleVectors.ROUTING),
         Bytes.fromHex(BleVectors.UUID), Bytes.fromHex(BleVectors.NONCE), 2665);
     Test.assertEqual(Bytes.toHex(unlock), BleVectors.UNLOCK_MSG);
-    // The car's encrypted reply to that unlock is accepted...
+    // The car's replies, as Tesla's library reads them:
+    // signed commandStatus OK = accepted (not done yet: the final reply follows)...
     var replyErr = s.checkReply(Bytes.fromHex(BleVectors.RESPONSE));
-    Test.assertMessage(replyErr == null, "reply should be accepted, got " + replyErr);
+    Test.assertMessage("accepted".equals(replyErr), "commandStatus OK should be 'accepted', got " + replyErr);
+    // ...the final signed reply (no commandStatus) = done...
+    replyErr = s.checkReply(Bytes.fromHex(BleVectors.RESPONSE_FINAL));
+    Test.assertMessage(replyErr == null, "final reply should be done, got " + replyErr);
+    // ...a signed refusal (door open) is a failure, never "Done"...
+    replyErr = s.checkReply(Bytes.fromHex(BleVectors.RESPONSE_NOMINAL));
+    Test.assertMessage("nominal2".equals(replyErr), "nominal error, got " + replyErr);
+    // ...busy (signed or not) means: send a fresh command.
+    Test.assert("busy".equals(s.checkReply(Bytes.fromHex(BleVectors.RESPONSE_BUSY))));
+    Test.assert("busy".equals(s.checkReply(Bytes.fromHex(BleVectors.RESPONSE_BUSY_UNSIGNED))));
+    // A tampered final reply is not done.
+    var badFinal = Bytes.fromHex(BleVectors.RESPONSE_FINAL);
+    badFinal[badFinal.size() - 1] = badFinal[badFinal.size() - 1] ^ 1;
+    Test.assert("bad_signature".equals(s.checkReply(badFinal)));
     // ...and a tampered one is not.
     var bad = Bytes.fromHex(BleVectors.RESPONSE);
     bad[bad.size() - 1] = bad[bad.size() - 1] ^ 1;
@@ -311,5 +330,41 @@ function bleDebugLogKeepsStepsNotSecrets(logger as Logger) as Boolean {
     BleDebug.clear();
     Application.Storage.deleteValue(BleDebug.KEY);
     BleDebug._lines = null;
+    return true;
+}
+
+// Hostile or broken input must fail cleanly, never crash the app
+// (Monkey C array errors can't be caught).
+(:test)
+function bleParsersSurviveHostileInput(logger as Logger) as Boolean {
+    // Length 0x7FFFFFFF at offset 3: i + len would overflow 32 bits.
+    Test.assert(Pb.parse(Bytes.fromHex("080012ffffffff0700")) == null);
+    // Truncated fixed64.
+    Test.assert(Pb.parse(Bytes.fromHex("090102")) == null);
+    // Wrong nonce / tag sizes are refused, not read past.
+    var gcm = new AesGcm(new [16]b);
+    Test.assert(gcm.open([1, 2, 3, 4]b, []b, []b, new [16]b) == null);
+    Test.assert(gcm.open(new [12]b, []b, []b, [1, 2]b) == null);
+    // A "car key" that isn't a point on the curve: no session key, no crash.
+    var bogus = [0x04]b;
+    bogus.addAll(new [64]b);
+    Test.assert(TeslaKey.sessionKey(BleVectors.clientKey(), bogus) == null);
+    return true;
+}
+
+// An old Bluetooth report must still reach the server (it only takes the
+// last 14 days), so its time is clamped instead of the report being refused.
+(:test)
+function bleLogOldReportStillSent(logger as Logger) as Boolean {
+    Application.Storage.deleteValue(BleLog.KEY);
+    var list = [[Time.now().value() - 30 * 24 * 3600, "unlock", "sent"]] as Array<Application.Storage.ValueType>;
+    Application.Storage.setValue(BleLog.KEY, list);
+    var p = BleLog.nextPayload() as String;
+    var from = (p.find("&at=") as Number) + 4;
+    var to = p.find("&st=") as Number;
+    var at = (p.substring(from, to) as String).toNumber() as Number;
+    Test.assert(Time.now().value() - at <= 13 * 24 * 3600 + 5);
+    Test.assert(p.find("ev=unlock") == 0 && p.find("&st=sent") != null);
+    Application.Storage.deleteValue(BleLog.KEY);
     return true;
 }

@@ -47,6 +47,9 @@ What happens when you open the app without the phone:
 | You want the other action anyway | **DOWN**: the list starts with **Lock · Bluetooth** and **Unlock · Bluetooth** |
 | Watch asks *"Unknown BLE will use an open connection"* | Choose **Continue**. It's the watch's standard question for a Bluetooth device without Garmin pairing; the Tesla protocol does its own encryption and signing. |
 | `Not allowed. Choose Continue when the watch asks.` | You chose *Learn More* or BACK on that question: try again and choose **Continue** |
+| `Car refused: a door or trunk is open` (or `not in Park`, `Car refused it`) | The car got the command, checked it, and **signed** that it won't do it. Fix the cause and press again. |
+| `Car found, but no answer` | The car was found but never got ready, usually the watch's *Continue* prompt left open. Retry and choose **Continue**. |
+| `Busy, try again` | The car kept answering "busy" (waking up) for 15 s. Press again. |
 | `Car not found. Get closer.` | Walk to within a few metres; Bluetooth range is short. Still not found? Run *Bluetooth key → Scan test* next to the car (below) |
 | `Key not on the car` | The key was removed from the car: repeat setup |
 | `Not your car` | A different car answered (or your car's key module was replaced): if it's really your car, repeat setup in the car |

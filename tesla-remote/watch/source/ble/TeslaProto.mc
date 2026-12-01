@@ -260,29 +260,36 @@ class TeslaSession {
             .buf;
     }
 
-    // Reads the car's reply to a command. Returns null if it worked, else an
-    // error code ("fault5", "rejected", "bad_signature", ...).
-    // Reads the car's reply to a command. Returns null ONLY when the car
-    // provably did it: the reply is encrypted with this session's key, bound to
-    // our request, and says OK. Anything unsigned can only ever mean "failed" or
-    // "unconfirmed": a nearby relay could fake it, so it must never show "Done".
-    // Error codes: "faultN", "rejected", "unconfirmed", "wait", "bad_signature", ...
+    // Reads the car's reply to a command, the way Tesla's library does
+    // (pkg/vehicle/vcsec.go unmarshalVCSECResponse + executeRKEAction).
+    // Returns null ONLY when the car provably finished it: the reply is
+    // encrypted with this session's key, bound to our request, has no fault,
+    // no busy/error status, no refusal and no pending commandStatus.
+    // Other results:
+    //   "accepted"    signed commandStatus OK: the car took it; its final reply follows
+    //   "busy"        the car (waking up) asks to try again: send a fresh command
+    //   "unconfirmed" unsigned, anything else: proves nothing, keep waiting
+    //   "nominalN"    signed refusal, N = GenericError (2 a door is open, 5 not in Park, ...)
+    //   "rejected", "faultN", "bad_signature", "missing", "decode"
+    // Anything unsigned can only ever mean "unconfirmed" or "busy": a nearby
+    // relay could fake it, so it must never show "Done" (or "Failed").
     function checkReply(reply as ByteArray) as String or Null {
         var msg = Pb.parse(reply);
         if (msg == null) {
             return "decode";
         }
+        // RoutableMessage.signedMessageStatus(12): operation_status(1) 0 OK, 1 WAIT, 2 ERROR; fault(2).
         var status = Pb.parse(Pb.getBytes(msg, 12) != null ? Pb.getBytes(msg, 12) as ByteArray : []b);
+        var op = Pb.getNumber(status, 1);
         var fault = Pb.getNumber(status, 2);
-        if (fault != 0) {
-            return "fault" + fault.toString();
-        }
+        var busy = fault == 1 || op == 1; // MESSAGEFAULT_ERROR_BUSY or OPERATIONSTATUS_WAIT
         var sigData = Pb.parse(Pb.getBytes(msg, 13) != null ? Pb.getBytes(msg, 13) as ByteArray : []b);
         var respSig = Pb.getBytes(sigData, 9);
         if (respSig == null) {
             // Unsigned. We asked for an encrypted reply (FLAG_ENCRYPT_RESPONSE),
-            // so this can't confirm anything.
-            return Pb.getNumber(status, 1) != 0 ? "rejected" : "unconfirmed";
+            // so this can't confirm (or refute) anything. A busy hint is safe
+            // to act on: it only makes us send a fresh, signed command.
+            return busy ? "busy" : "unconfirmed";
         }
         // An empty encrypted payload is left out of the message entirely.
         var payload = Pb.getBytes(msg, 10);
@@ -292,7 +299,7 @@ class TeslaSession {
         var r = Pb.parse(respSig);
         var nonce = Pb.getBytes(r, 1);
         var tag = Pb.getBytes(r, 3);
-        if (nonce == null || tag == null) {
+        if (nonce == null || tag == null || (nonce as ByteArray).size() != 12 || (tag as ByteArray).size() != 16) {
             return "missing";
         }
         var reqHash = [TeslaProto.SIG_AES_GCM_PERSONALIZED]b;
@@ -306,22 +313,38 @@ class TeslaSession {
             .add(TeslaProto.TAG_REQUEST_HASH, reqHash)
             .addU32(TeslaProto.TAG_FAULT, fault)
             .finish();
-        var plain = new AesGcm(key).open(nonce, payload as ByteArray, TeslaProto.sha256(meta), tag);
+        var plain = new AesGcm(key).open(nonce as ByteArray, payload as ByteArray, TeslaProto.sha256(meta), tag as ByteArray);
         if (plain == null) {
             return "bad_signature";
         }
+        // Signed from here on: the fault and status are the car's own.
+        if (busy) {
+            return "busy";
+        }
+        if (fault != 0) {
+            return "fault" + fault.toString();
+        }
+        if (op == 2) {
+            return "rejected";
+        }
+        var from = Pb.parse(plain as ByteArray);
+        if (from == null) {
+            return "decode";
+        }
+        // FromVCSECMessage.nominalError(46).genericError(1): authenticated, but the car can't.
+        var nominal = Pb.getBytes(from, 46);
+        if (nominal != null) {
+            return "nominal" + Pb.getNumber(Pb.parse(nominal as ByteArray), 1).toString();
+        }
         // FromVCSECMessage.commandStatus(4).operationStatus(1): 0 OK, 1 WAIT, 2 ERROR.
-        // (An empty authenticated reply means OK, as in Tesla's library.)
-        var cmdStatus = Pb.getBytes(Pb.parse(plain), 4);
+        var cmdStatus = Pb.getBytes(from, 4);
         if (cmdStatus != null) {
-            var op = Pb.getNumber(Pb.parse(cmdStatus), 1);
-            if (op == 2) {
+            var cop = Pb.getNumber(Pb.parse(cmdStatus as ByteArray), 1);
+            if (cop == 2) {
                 return "rejected";
             }
-            if (op == 1) {
-                return "wait"; // car busy: not done yet, so not "Done"
-            }
+            return cop == 1 ? "busy" : "accepted";
         }
-        return null;
+        return null; // the final reply: done
     }
 }

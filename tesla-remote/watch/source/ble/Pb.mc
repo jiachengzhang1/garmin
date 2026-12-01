@@ -95,7 +95,7 @@ module Pb {
                 }
                 var len = l[0];
                 i = l[1];
-                if (len < 0 || i + len > n) {
+                if (len < 0 || len > n - i) { // (i + len could overflow 32 bits)
                     return null;
                 }
                 out[field] = b.slice(i, i + len);
@@ -107,6 +107,9 @@ module Pb {
                 out[field] = (b[i] & 0xFF) | ((b[i + 1] & 0xFF) << 8) | ((b[i + 2] & 0xFF) << 16) | ((b[i + 3] & 0xFF) << 24);
                 i += 4;
             } else if (wire == 1) {
+                if (i + 8 > n) {
+                    return null;
+                }
                 i += 8; // fixed64: not used by us, skip
             } else {
                 return null;

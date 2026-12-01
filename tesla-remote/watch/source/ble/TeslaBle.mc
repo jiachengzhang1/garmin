@@ -21,6 +21,7 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
     const NEAR_RSSI = -60;     // setup: inside the car it measured -44..-49; a car next door -85..-94
 
     private static var _profileReady as Boolean = false;
+    private static var _registering as Boolean = false;
 
     private var _service as BluetoothLowEnergy.Uuid;
     private var _toCar as BluetoothLowEnergy.Uuid;
@@ -42,7 +43,7 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
     private var _tried as Number = 0;
     private var _byName as Boolean = false;
     private var _gather as Later or Null = null;
-    private var _dropOne as Boolean = false;   // ignore the old car's disconnect
+    private var _drops as Number = 0;   // disconnects to ignore: cars we just left, leftovers we dropped
 
     // Debug counters for the scan (see BleDebug).
     private var _adverts as Number = 0;
@@ -72,33 +73,48 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
         _rssi = [];
         _tried = 0;
         _byName = false;
-        _dropOne = false;
+        _drops = 0;
         _adverts = 0;
         _named = 0;
         _teslaNamed = 0;
         _summaryAt = System.getTimer();
         BleDebug.add("scan for " + localName.substring(0, 5) + "…" + (nearOnly ? " near only," : "") + " profile " + (_profileReady ? "ready" : "registering")
             + ", free conns " + BluetoothLowEnergy.getAvailableConnectionCount().toString());
-        dropLeftovers();
+        _drops = dropLeftovers();
         BluetoothLowEnergy.setDelegate(self);
         if (_profileReady) {
             BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_SCANNING);
             return;
         }
-        BluetoothLowEnergy.registerProfile({
-            :uuid => _service,
-            :characteristics => [
-                { :uuid => _toCar, :descriptors => [] },
-                { :uuid => _fromCar, :descriptors => [BluetoothLowEnergy.cccdUuid()] }
-            ]
-        });
+        if (_registering) {
+            return; // the pending registration's callback starts the scan
+        }
+        _registering = true;
+        try {
+            BluetoothLowEnergy.registerProfile({
+                :uuid => _service,
+                :characteristics => [
+                    { :uuid => _toCar, :descriptors => [] },
+                    { :uuid => _fromCar, :descriptors => [BluetoothLowEnergy.cccdUuid()] }
+                ]
+            });
+        } catch (e) {
+            _registering = false;
+            BleDebug.add("registerProfile threw: " + e.getErrorMessage());
+            fail("profile");
+        }
+    }
+
+    // A car was found and is being connected.
+    function found() as Boolean {
+        return _device != null;
     }
 
     // A device still paired from an earlier attempt (e.g. one cancelled while
     // the watch's "Continue" prompt was up) holds a connection slot and is no
     // longer reported by scans: seen at the car (free conns 5 -> 4, and the
     // -44 dBm car vanished from later scans). Unpair everything this app holds.
-    static function dropLeftovers() as Void {
+    static function dropLeftovers() as Number {
         var it = BluetoothLowEnergy.getPairedDevices();
         var n = 0;
         for (var d = it.next(); d != null; d = it.next()) {
@@ -108,13 +124,17 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
         if (n > 0) {
             BleDebug.add("dropped " + n.toString() + " leftover paired device(s)");
         }
+        return n;
     }
 
     function onProfileRegister(uuid as BluetoothLowEnergy.Uuid, status as BluetoothLowEnergy.Status) as Void {
         BleDebug.add("profile status " + status.toString());
+        _registering = false;
         if (status == BluetoothLowEnergy.STATUS_SUCCESS) {
             _profileReady = true;
-            BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_SCANNING);
+            if (!_closing) { // (BACK during registration: don't start scanning)
+                BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_SCANNING);
+            }
         } else {
             fail("profile");
         }
@@ -247,7 +267,7 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
         _onSent = null;
         _tx = null;
         if (_device != null) {
-            _dropOne = true;
+            _drops++;
             BluetoothLowEnergy.unpairDevice(_device as BluetoothLowEnergy.Device);
             _device = null;
         }
@@ -256,8 +276,14 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
     }
 
     function onConnectedStateChanged(device as BluetoothLowEnergy.Device, state as BluetoothLowEnergy.ConnectionState) as Void {
-        BleDebug.add("conn state " + state.toString() + (_dropOne ? " (old car)" : "") + (_closing ? " (closing)" : ""));
-        if (state == 2 && !_dropOne) {
+        BleDebug.add("conn state " + state.toString() + (_drops > 0 ? " (old car?)" : "") + (_closing ? " (closing)" : "")
+            + (_device == null ? " (no device: stale)" : ""));
+        if (_closing || _device == null) {
+            // From an earlier attempt (a leftover, or one closed after BACK or a
+            // timeout): not about the car we're working on now.
+            return;
+        }
+        if (state == 2) {
             fail("declined"); // CONNECTION_STATE_REJECTED: "Continue" wasn't chosen on the watch's prompt
             return;
         }
@@ -279,9 +305,14 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
                 return;
             }
             BleDebug.add("service ok, subscribing");
-            cccd.requestWrite([0x02, 0x00]b); // subscribe (indications), as Tesla's client does
-        } else if (_dropOne) {
-            _dropOne = false; // the car we just left
+            try {
+                cccd.requestWrite([0x02, 0x00]b); // subscribe (indications), as Tesla's client does
+            } catch (e) {
+                BleDebug.add("subscribe threw: " + e.getErrorMessage());
+                fail("subscribe");
+            }
+        } else if (_drops > 0) {
+            _drops--; // the car we just left, or a leftover we dropped
         } else if (!_closing) {
             fail("disconnected");
         }
@@ -289,6 +320,9 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
 
     function onDescriptorWrite(descriptor as BluetoothLowEnergy.Descriptor, status as BluetoothLowEnergy.Status) as Void {
         BleDebug.add("subscribe status " + status.toString());
+        if (_closing || _device == null) {
+            return; // late, from a closed attempt
+        }
         if (status == BluetoothLowEnergy.STATUS_SUCCESS) {
             _onReady.invoke();
         } else {
@@ -317,10 +351,19 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
         if (_queue.size() == 0 || _tx == null) {
             return;
         }
-        (_tx as BluetoothLowEnergy.Characteristic).requestWrite(_queue[0], { :writeType => BluetoothLowEnergy.WRITE_TYPE_WITH_RESPONSE });
+        try {
+            (_tx as BluetoothLowEnergy.Characteristic).requestWrite(_queue[0], { :writeType => BluetoothLowEnergy.WRITE_TYPE_WITH_RESPONSE });
+        } catch (e) {
+            // e.g. the link dropped a moment ago and the system hasn't said so yet
+            BleDebug.add("write threw: " + e.getErrorMessage());
+            fail("write");
+        }
     }
 
     function onCharacteristicWrite(characteristic as BluetoothLowEnergy.Characteristic, status as BluetoothLowEnergy.Status) as Void {
+        if (_closing || _device == null) {
+            return; // late, from a closed attempt
+        }
         if (status != BluetoothLowEnergy.STATUS_SUCCESS) {
             BleDebug.add("write status " + status.toString() + ", " + _queue.size().toString() + " left");
             fail("write");
@@ -339,6 +382,9 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
     }
 
     function onCharacteristicChanged(characteristic as BluetoothLowEnergy.Characteristic, value as ByteArray) as Void {
+        if (_closing || _device == null) {
+            return; // late, from a closed attempt
+        }
         if (_rxChunks == 0) {
             BleDebug.add("rx first chunk " + value.size().toString() + "B: " + Bytes.toHex(value.slice(0, value.size() < 4 ? value.size() : 4)) + "…");
         }
