@@ -86,8 +86,12 @@ class PretendCarLink {
         return false;
     }
 
-    function receiving() as Boolean {
+    function active() as Boolean {
         return false;
+    }
+
+    function messageStartedAt() as Number {
+        return System.getTimer(); // replies arrive in one piece
     }
 
     function close() as Void {

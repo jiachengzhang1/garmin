@@ -19,7 +19,7 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
     const GATHER_MS = 1500;    // after the first beacon, listen this long for others
     const MAX_CARS = 4;        // beacons remembered per scan
     const NEAR_RSSI = -60;
-    const RX_GAP_MS = 3000;    // a message counts as still arriving if a chunk came this recently     // setup: inside the car it measured -44..-49; a car next door -85..-94
+    const RX_GAP_MS = 3000;    // the car counts as still talking if a chunk came this recently     // setup: inside the car it measured -44..-49; a car next door -85..-94
 
     private static var _profileReady as Boolean = false;
     private static var _registering as Boolean = false;
@@ -53,6 +53,9 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
     private var _summaryAt as Number = 0;
     private var _rxChunks as Number = 0;
     private var _lastRx as Number = 0;
+    private var _curStart as Number = 0;   // first chunk of the message in the buffer
+    private var _doneStart as Number = 0;  // first chunk of the message being delivered
+    private var _txStart as Number = 0;
     private var _nearOnly as Boolean = false;
     private var _weak as Number = 0;
 
@@ -112,8 +115,12 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
         return _device != null;
     }
 
-    function receiving() as Boolean {
-        return !_closing && _framer.pending() > 0 && System.getTimer() - _lastRx < RX_GAP_MS;
+    function active() as Boolean {
+        return !_closing && (_queue.size() > 0 || System.getTimer() - _lastRx < RX_GAP_MS);
+    }
+
+    function messageStartedAt() as Number {
+        return _doneStart;
     }
 
     // A device still paired from an earlier attempt (e.g. one cancelled while
@@ -345,6 +352,9 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
     // Send one message (length-prefixed, in chunks, one write at a time).
     function send(message as ByteArray) as Void {
         var wasIdle = _queue.size() == 0;
+        if (wasIdle) {
+            _txStart = System.getTimer();
+        }
         var chunks = Framer.split(message, CHUNK);
         BleDebug.add("tx " + message.size().toString() + "B in " + chunks.size().toString() + " writes");
         _queue.addAll(chunks);
@@ -377,6 +387,9 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
         }
         if (_queue.size() > 0) {
             _queue = _queue.slice(1, null);
+            if (_queue.size() == 0) {
+                BleDebug.add("tx done in " + ((System.getTimer() - _txStart) / 100 / 10.0).format("%.1f") + "s");
+            }
         }
         if (_queue.size() == 0 && _onSent != null) {
             var cb = _onSent as LinkReady;
@@ -396,7 +409,14 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
         }
         _rxChunks++;
         _lastRx = System.getTimer();
+        if (_framer.pending() == 0) {
+            _curStart = _lastRx; // this chunk starts a new message
+        }
         var msgs = _framer.push(value);
+        _doneStart = _curStart;
+        if (msgs.size() > 0 && _framer.pending() > 0) {
+            _curStart = _lastRx; // the chunk also began the next message
+        }
         if (msgs.size() > 0) {
             BleDebug.add("rx " + msgs.size().toString() + " msg in " + _rxChunks.toString() + " chunks");
             _rxChunks = 0;

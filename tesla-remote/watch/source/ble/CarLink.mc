@@ -14,7 +14,12 @@ typedef CarLink as interface {
     function tryAnother() as Boolean;
     // A car was found and is being connected (so a timeout isn't "not found").
     function found() as Boolean;
-    // Part of a message has arrived and more came in the last few seconds.
-    // The car's chunks can come ~1 s apart, so a 177-byte reply takes ~9 s.
-    function receiving() as Boolean;
+    // The line is busy: still sending, or the car sent something in the last
+    // few seconds. On the watch the car's 20-byte chunks come ~1 s apart, so
+    // a 177-byte reply takes ~9 s; BleKey keeps waiting while this is true.
+    function active() as Boolean;
+    // System.getTimer() when the first chunk of the message just delivered
+    // arrived. The car stamps its clock when it starts sending, so this (not
+    // the last chunk, ~9 s later) is when that clock reading was true.
+    function messageStartedAt() as Number;
 };

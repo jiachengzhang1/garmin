@@ -7,8 +7,15 @@ First real-car run: setup added the key ✅ (the car lists it as "Unknown": the 
 Tesla's key types). The check then timed out **while the car's signed answer was arriving**:
 - On the watch, the car's Bluetooth chunks (20 bytes) come about **1 s apart**, and Connect IQ
   has no way to ask for a faster link. A signed handshake reply is 177 bytes, so ~9 s; the watch
-  gave up after 8 s. Now it waits 12 s for an answer to start, and keeps waiting (2 s at a time,
-  up to 20 s more) while a reply is still arriving.
+  gave up after 8 s. Now it waits 12 s, then keeps waiting 2 s at a time while the line is busy
+  (still sending, or the car sent something in the last 3 s). Silence for 3 s, or 40 s in all,
+  ends the wait.
+- **Commands would have expired early.** The watch set its copy of the car's clock when the
+  handshake reply *finished* arriving (~9 s after the car read its clock), so a command's 15 s
+  lifetime was really ~6 s, close to how long sending it takes. Now it counts from the reply's
+  first chunk. The estimate can only be behind the car's clock, never ahead, so a command never
+  lives longer than 15 s.
+- Debug log: `tx done in N s` (how long sending took) and `car clock from first chunk`.
 - The 31-byte messages the car also sends (field 3 only) are a retired format Tesla's own library
   ignores too; the log keeps calling them "not for us".
 

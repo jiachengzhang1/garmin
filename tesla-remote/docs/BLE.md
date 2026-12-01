@@ -49,7 +49,7 @@ What happens when you open the app without the phone:
 | `Not allowed. Choose Continue when the watch asks.` | You chose *Learn More* or BACK on that question: try again and choose **Continue** |
 | `Car refused: a door or trunk is open` (or `not in Park`, `Car refused it`) | The car got the command, checked it, and **signed** that it won't do it. Fix the cause and press again. |
 | `Car found, but no answer` | The car was found but never got ready, usually the watch's *Continue* prompt left open. Retry and choose **Continue**. |
-| Debug log: `reply still arriving, waiting (n)` | Normal: the car answers in 20-byte pieces about 1 s apart on the watch. It waits up to 20 s more. |
+| Debug log: `line busy, waiting (n)` | Normal: on the watch the car's answer comes in 20-byte pieces about 1 s apart. The watch waits while pieces keep coming (up to 40 s per answer). |
 | `Busy, try again` | The car kept answering "busy" (waking up) for 15 s. Press again. |
 | `Car not found. Get closer.` | Walk to within a few metres; Bluetooth range is short. Still not found? Run *Bluetooth key → Scan test* next to the car (below) |
 | `Key not on the car` | The key was removed from the car: repeat setup |

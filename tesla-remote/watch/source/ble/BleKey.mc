@@ -75,8 +75,8 @@ class BleKey {
     const BUSY_RETRY_MS = 1000; // car busy (waking up): send a fresh command after this
     const MAX_BUSY = 4;         // ... at most this many times, within COMMAND_TTL_S
     const ACCEPT_MS = 3000;     // after a signed "accepted", wait this long for the final reply
-    const EXTEND_MS = 2000;     // a reply is still arriving: wait this much longer...
-    const MAX_EXTENDS = 10;     // ... at most this many times (20 s): the car's chunks can come ~1 s apart
+    const EXTEND_MS = 2000;     // the line is still busy (sending, or the car talking): wait this much longer...
+    const MAX_EXTENDS = 14;     // ... at most this many times: 12 + 28 = 40 s per answer, then give up
 
     private var _vin as String;
     private var _link as CarLink;
@@ -255,6 +255,18 @@ class BleKey {
         }
         if (_phase == :handshake) {
             var err = _session.acceptSessionInfo(message, _kp as Cryptography.KeyPair, _uuid);
+            if (err == null) {
+                // The car read its clock when it STARTED sending; on the watch
+                // the last chunk comes ~9 s later. Count from the first chunk,
+                // or every command would expire ~9 s early (never late: the
+                // estimate can only be behind the car, never ahead).
+                var started = _link.messageStartedAt();
+                var lag = _session.clockAtMs - started;
+                if (started != 0 && lag > 0) {
+                    _session.clockAtMs = started;
+                    BleDebug.add("car clock from first chunk (" + (lag / 100 / 10.0).format("%.1f") + "s earlier)");
+                }
+            }
             BleDebug.add("handshake: " + (err == null ? "ok" : err as String) + (_session.notPaired ? " (signed not-paired)" : ""));
             if ("fault1".equals(err)) {
                 // Busy: a waking car says "try again". Still our car, just not ready.
@@ -395,11 +407,12 @@ class BleKey {
     function onTimeout() as Void {
         _timer = null;
         var connecting = _phase == :connecting;
-        if (!connecting && _extends < MAX_EXTENDS && _link.receiving()) {
-            // The car is answering, just slowly (Bluetooth chunks ~1 s apart
-            // on the watch): wait for the rest instead of giving up mid-reply.
+        if (!connecting && _extends < MAX_EXTENDS && _link.active()) {
+            // Still sending, or the car is still talking (Bluetooth chunks
+            // ~1 s apart on the watch): wait instead of giving up mid-reply.
+            // Silence for 3 s, or 40 s in all, ends it.
             _extends++;
-            BleDebug.add("reply still arriving, waiting (" + _extends.toString() + ")");
+            BleDebug.add("line busy, waiting (" + _extends.toString() + ")");
             _timer = new Later();
             (_timer as Later).start(method(:onTimeout), EXTEND_MS, false);
             return;
