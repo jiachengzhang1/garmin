@@ -1,4 +1,6 @@
-# Build file. To add another watch later: add its product id to manifest.xml.
+# Build file for Tesla Remote (phone edition: your server + Bluetooth key).
+# The key edition for friends is key.jungle. To add another watch later: add
+# its product id to manifest.xml.
 project.manifest = manifest.xml
-base.sourcePath = source;source-real;test
-base.resourcePath = resources/strings;resources/drawables;resources/settings;resources/properties
+base.sourcePath = source;source-phone;source-real;test
+base.resourcePath = resources/strings;resources/drawables;resources-phone/strings;resources/settings;resources/properties

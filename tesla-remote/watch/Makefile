@@ -14,7 +14,7 @@ KEY := ../../.developer_key
 DEVICE := fr970
 OUT := bin/TeslaRemote.prg
 
-.PHONY: build test sim sim-start release
+.PHONY: build test sim sim-start release key key-release sim-key
 
 # -l 3 = strict type checking: many bugs are caught at build time.
 build:
@@ -33,6 +33,10 @@ test: sim-start
 	"$(MONKEYC)" -f sim.jungle -d $(DEVICE) -o bin/test.prg -y $(KEY) -l 3 --unit-test
 	@out="$$("$(MONKEYDO)" bin/test.prg $(DEVICE) -t 2>&1)"; echo "$$out" | sed -n '/^RESULTS/,$$p'; \
 	echo "$$out" | grep -q "^PASSED (" || { echo "Watch unit tests FAILED"; exit 1; }
+	@# ... and the key edition's own rules (key edition build, pretend car)
+	"$(MONKEYC)" -f sim-key.jungle -d $(DEVICE) -o bin/test-key.prg -y $(KEY) -l 3 --unit-test
+	@out="$$("$(MONKEYDO)" bin/test-key.prg $(DEVICE) -t 2>&1)"; echo "$$out" | sed -n '/^RESULTS/,$$p'; \
+	echo "$$out" | grep -q "^PASSED (" || { echo "Key edition unit tests FAILED"; exit 1; }
 
 # Try the app in the simulator against the PRETEND car:
 #   terminal 1:  make -C ../server local      (pairing code 123456)
@@ -46,3 +50,19 @@ sim: sim-start
 release:
 	@mkdir -p bin
 	"$(MONKEYC)" -f monkey.jungle -e -o bin/TeslaRemote.iq -y $(KEY) -l 3 -r
+
+# --- Key edition (Watch Key for Tesla, for friends): Bluetooth key only, ---
+# --- no server, no internet permission. Separate app id (manifest-key.xml). ---
+key:
+	@mkdir -p bin
+	"$(MONKEYC)" -f key.jungle -d $(DEVICE) -o bin/WatchKey.prg -y $(KEY) -l 3 -w
+
+key-release:
+	@mkdir -p bin
+	"$(MONKEYC)" -f key.jungle -e -o bin/WatchKey.iq -y $(KEY) -l 3 -r
+
+# Key edition in the simulator with the pretend car (a test VIN is preset).
+sim-key: sim-start
+	@mkdir -p bin
+	"$(MONKEYC)" -f sim-key.jungle -d $(DEVICE) -o bin/WatchKey-sim.prg -y $(KEY) -l 3 -w
+	"$(MONKEYDO)" bin/WatchKey-sim.prg $(DEVICE)

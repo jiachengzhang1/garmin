@@ -1,0 +1,19 @@
+<!-- Key edition only (Watch Key for Tesla). The phone edition has its own in resources-phone/strings. -->
+<strings>
+    <string id="AppName" scope="glance">Watch Key for Tesla</string>
+    <string id="BtErrNoVin">Add your car's VIN in the app settings.</string>
+    <string id="HintBtNoVin">In the Garmin Connect app: this app's Settings.</string>
+    <string id="ErrDisabled">Unlock is off</string>
+    <string id="HintDisabled">Turn it on in the app settings.</string>
+    <string id="SetVin">Car VIN (17 characters)</string>
+    <string id="AllowUnlockSetting">Allow unlock</string>
+    <string id="KeyNoVinLine">Add your car's VIN in the Garmin Connect app, under this app's Settings</string>
+    <string id="KeyBadVinLine">The VIN in settings looks wrong (17 letters and digits)</string>
+    <string id="KeyNotAddedLine">Not added to your car yet</string>
+    <string id="KeyUnknown">Lock state unknown</string>
+    <string id="KeyAddVinBtn">Add VIN first</string>
+    <string id="KeySetUpBtn">Set up key</string>
+    <string id="KeyMoreHint">DOWN: more</string>
+    <string id="KeyCheckVin">Check the VIN in settings.</string>
+    <string id="BtAllSet">Your watch is now a key for this car. Never leave your phone in the car.</string>
+</strings>

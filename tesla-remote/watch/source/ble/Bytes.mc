@@ -11,12 +11,26 @@ module Bytes {
         }) as ByteArray;
     }
 
+    const HEX_CHARS = "0123456789abcdef";
+
+    // Lowercase hex (written by hand so the output format is guaranteed).
     function toHex(b as ByteArray) as String {
-        return Signer.toHex(b);
+        var digits = HEX_CHARS.toCharArray();
+        var out = new [b.size() * 2] as Array<Char>;
+        for (var i = 0; i < b.size(); i++) {
+            var v = b[i] as Number;
+            out[i * 2] = digits[(v >> 4) & 0x0F];
+            out[i * 2 + 1] = digits[v & 0x0F];
+        }
+        return StringUtil.charArrayToString(out);
     }
 
+    // UTF-8 bytes of a string.
     function ascii(s as String) as ByteArray {
-        return Signer.utf8(s);
+        return StringUtil.convertEncodedString(s, {
+            :fromRepresentation => StringUtil.REPRESENTATION_STRING_PLAIN_TEXT,
+            :toRepresentation => StringUtil.REPRESENTATION_BYTE_ARRAY
+        }) as ByteArray;
     }
 
     function reverse(b as ByteArray) as ByteArray {

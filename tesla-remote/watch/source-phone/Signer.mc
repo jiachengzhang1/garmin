@@ -10,25 +10,13 @@ import Toybox.Time;
 //   signature = base64(HMAC-SHA256(secret, canonical))
 module Signer {
 
-    const HEX_CHARS = "0123456789abcdef";
-
-    // Lowercase hex (written by hand so the output format is guaranteed).
+    // (Hex and UTF-8 live in Bytes, shared with the Bluetooth key.)
     function toHex(b as ByteArray) as String {
-        var digits = HEX_CHARS.toCharArray();
-        var out = new [b.size() * 2] as Array<Char>;
-        for (var i = 0; i < b.size(); i++) {
-            var v = b[i] as Number;
-            out[i * 2] = digits[(v >> 4) & 0x0F];
-            out[i * 2 + 1] = digits[v & 0x0F];
-        }
-        return StringUtil.charArrayToString(out);
+        return Bytes.toHex(b);
     }
 
     function utf8(s as String) as ByteArray {
-        return StringUtil.convertEncodedString(s, {
-            :fromRepresentation => StringUtil.REPRESENTATION_STRING_PLAIN_TEXT,
-            :toRepresentation => StringUtil.REPRESENTATION_BYTE_ARRAY
-        }) as ByteArray;
+        return Bytes.ascii(s);
     }
 
     function fromBase64(s as String) as ByteArray {

@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<iq:manifest version="3" xmlns:iq="http://www.garmin.com/xml/connectiq">
+    <!-- Watch Key for Tesla (key edition, for sharing): the watch is a
+         Bluetooth key for YOUR OWN car, added in the car with your key card.
+         No server, no Tesla account, no internet permission. Its own app id,
+         separate from Tesla Remote (manifest.xml). -->
+    <iq:application id="ec50a7a023cf45dea5a4c4435664cba2" type="watch-app"
+                    name="@Strings.AppName" entry="KeyApp"
+                    launcherIcon="@Drawables.LauncherIcon" minApiLevel="5.0.0">
+        <iq:products>
+            <iq:product id="fr970"/>
+        </iq:products>
+        <iq:permissions>
+            <!-- Direct Bluetooth to the car: the only permission -->
+            <iq:uses-permission id="BluetoothLowEnergy"/>
+        </iq:permissions>
+        <iq:languages>
+            <iq:language>eng</iq:language>
+        </iq:languages>
+        <iq:barrels/>
+    </iq:application>
+</iq:manifest>

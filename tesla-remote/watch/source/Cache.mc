@@ -47,6 +47,16 @@ module Cache {
         Storage.setValue("status", st as Dictionary<Storage.KeyType, Storage.ValueType>);
     }
 
+    // Different car (or none): drop the lock state, keep nothing misleading.
+    function forgetLock() as Void {
+        var st = load();
+        if (st != null) {
+            st.remove("lk");
+            st.remove("lkAt");
+            Storage.setValue("status", st as Dictionary<Storage.KeyType, Storage.ValueType>);
+        }
+    }
+
     function load() as Dictionary or Null {
         var st = Storage.getValue("status");
         return (st instanceof Dictionary) ? st : null;

@@ -118,6 +118,7 @@ stage_tesla_watch() {
     return
   fi
   run "build, strict type check (-l 3)" make -s -C tesla-remote/watch build
+  run "key edition build (no internet permission)" make -s -C tesla-remote/watch key
   run "unit tests (simulator must be open)" make -s -C tesla-remote/watch test
 }
 

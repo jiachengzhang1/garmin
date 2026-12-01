@@ -14,7 +14,6 @@ import Toybox.WatchUi;
 // Bluetooth on open (phone or not). Lock/Unlock then go straight to the car
 // when it just answered (or there's no phone), else through the phone, and
 // switch to the other way if the first never reached the car (Lock.run).
-var gHomeNote as String or Null = null; // good news to show when home is back on screen
 
 class HomeView extends WatchUi.View {
 

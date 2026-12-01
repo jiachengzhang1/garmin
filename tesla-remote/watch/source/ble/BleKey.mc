@@ -51,11 +51,48 @@ module BleKeyStore {
         Storage.deleteValue("bleNoAuto");
     }
 
+    // A VIN as typed in the settings → the clean VIN, or null if it can't be
+    // one: 17 characters, letters and digits but never I, O or Q. (Tested.)
+    function normalizeVin(s as String) as String or Null {
+        var out = "";
+        var cs = s.toUpper().toCharArray();
+        for (var i = 0; i < cs.size(); i++) {
+            var c = cs[i];
+            if (c == ' ' || c == '-') {
+                continue; // spaces and dashes typed for readability
+            }
+            var ok = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z');
+            if (!ok || c == 'I' || c == 'O' || c == 'Q') {
+                return null;
+            }
+            out += c.toString();
+        }
+        return out.length() == 17 ? out : null;
+    }
+
     function saveVin(v as String) as Void {
         if (v.length() == 17 && !v.equals(vin())) {
+            var had = vin() != null;
             Storage.setValue("vin", v);
             setReady(false); // a different car: its key list must be checked again
+            if (had) {
+                clearCarPin();       // ... and its key learned again, in that car
+                Cache.forgetLock();  // the old car's lock state means nothing now
+            }
         }
+    }
+
+    // No car any more (key edition: the VIN was cleared or is wrong in the
+    // settings). The watch's own key stays; it's just not any car's key now.
+    function forgetCar() as Void {
+        if (gBle != null) {
+            (gBle as BleKey).cancel();
+            gBle = null;
+        }
+        Storage.deleteValue("vin");
+        Storage.deleteValue("bleReady");
+        clearCarPin();
+        Cache.forgetLock();
     }
 
     function vin() as String or Null {
@@ -537,7 +574,7 @@ var gBle as BleKey or Null = null;
 function bleKey() as BleKey or Null {
     var vin = BleKeyStore.vin();
     if (vin == null) {
-        BleDebug.mark("no VIN saved (open the app once with the phone)");
+        BleDebug.mark("no VIN saved");
         return null;
     }
     if (gBle == null || !(gBle as BleKey).vin().equals(vin)) {

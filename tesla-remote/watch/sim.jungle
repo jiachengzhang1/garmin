@@ -3,5 +3,5 @@
 # and source-sim/ (a pretend car for the Bluetooth key) instead of source-real/
 # (real Bluetooth). The watch build (monkey.jungle) never includes source-sim/.
 project.manifest = manifest.xml
-base.sourcePath = source;source-sim;test
-base.resourcePath = resources/strings;resources/drawables;resources/settings;resources-sim/properties
+base.sourcePath = source;source-phone;source-sim;test
+base.resourcePath = resources/strings;resources/drawables;resources-phone/strings;resources/settings;resources-sim/properties

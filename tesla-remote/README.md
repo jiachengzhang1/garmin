@@ -49,6 +49,13 @@ Built-in safety:
 - A hold that finishes after the car's state changed does nothing, rather than the opposite action.
 - A request waits its turn instead of failing.
 
+## Sharing with friends: Watch Key for Tesla
+
+The same code also builds a separate, shareable app: **Watch Key for Tesla**, only the Bluetooth
+key (lock/unlock next to the car), with no server, no Tesla account and no internet permission.
+Each friend adds their own watch to their own car with its key card. See
+[docs/KEY-EDITION.md](docs/KEY-EDITION.md): `make -C watch key`, `make -C watch sim-key`.
+
 ## Folders
 
 | Folder | What's inside |

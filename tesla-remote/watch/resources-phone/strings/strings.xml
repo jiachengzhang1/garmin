@@ -1,0 +1,9 @@
+<!-- Phone edition only (Tesla Remote). The key edition has its own in resources-key/strings. -->
+<strings>
+    <string id="AppName" scope="glance">Tesla Remote</string>
+    <string id="BtErrNoVin">Open the app once with your phone nearby.</string>
+    <string id="HintBtNoVin">Open the app once near your phone.</string>
+    <string id="ErrDisabled">Feature is off</string>
+    <string id="HintDisabled">Switched off on your server.</string>
+    <string id="BtAllSet">Works without your phone now. Never leave the phone in the car.</string>
+</strings>

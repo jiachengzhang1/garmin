@@ -1,0 +1,6 @@
+# Build file for Watch Key for Tesla (key edition, for friends): only the
+# Bluetooth key. Shares source/ with Tesla Remote; leaves out source-phone/
+# (server, phone commands) and uses source-key/ instead.
+project.manifest = manifest-key.xml
+base.sourcePath = source;source-key;source-real
+base.resourcePath = resources/strings;resources/drawables;resources-key/strings;resources-key/settings;resources-key/properties

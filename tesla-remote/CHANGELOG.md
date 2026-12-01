@@ -2,6 +2,20 @@
 
 Version numbers follow MAJOR.MINOR.PATCH.
 
+## Key edition 1.0.0 — 2026-12-01 (new app, not uploaded yet)
+**Watch Key for Tesla**, a shareable app built from the same code: only the Bluetooth key, for
+the wearer's own car. No server, no Tesla account, no internet permission (`manifest-key.xml`,
+own app id). VIN from the app settings; *Set up key* on the home screen walks through adding it
+with the key card; then Lock / hold to Unlock as in Tesla Remote. Unlock can be switched off in
+the settings. Guide: [docs/KEY-EDITION.md](docs/KEY-EDITION.md); SECURITY T18.
+- Code split: shared `source/`, Tesla Remote only `source-phone/`, key edition only
+  `source-key/`; builds `monkey.jungle` / `key.jungle` (+ `sim-key.jungle`). Tesla Remote behaves
+  as in 0.8.0. `make check` also builds the key edition, and `make test` runs its own tests.
+- Independent security review: nothing serious. Fixed: a cleared or mistyped VIN now stops the
+  key (it used to keep working for the old car); a new VIN clears the old car's pinned key and
+  lock state; "Unlock is off" label; VIN hint when setup's check fails; signing and server code
+  are no longer in the key build.
+
 ## 0.8.0 — 2026-12-01 (watch + server)
 After the first working Bluetooth key at the car:
 - **Debug log goes to your server, no photos.** When the phone is connected, the watch sends

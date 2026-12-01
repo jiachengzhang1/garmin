@@ -1,0 +1,5 @@
+# Key edition in the simulator, with the pretend car (source-sim/) instead of
+# real Bluetooth, and a made-up test VIN preset (resources-key-sim/).
+project.manifest = manifest-key.xml
+base.sourcePath = source;source-key;source-sim;test-key
+base.resourcePath = resources/strings;resources/drawables;resources-key/strings;resources-key/settings;resources-key-sim/properties

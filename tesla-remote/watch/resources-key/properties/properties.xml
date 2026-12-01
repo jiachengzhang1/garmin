@@ -1,0 +1,9 @@
+<properties>
+    <!-- Your car's VIN (17 characters, on the windscreen or in the Tesla app).
+         Not a secret: it's printed on the car. The Bluetooth protocol needs it. -->
+    <property id="vin" type="string"></property>
+    <!-- Safety -->
+    <property id="allowUnlock" type="boolean">true</property>
+    <property id="holdToUnlock" type="boolean">true</property>
+    <property id="wristCheck" type="boolean">true</property>
+</properties>

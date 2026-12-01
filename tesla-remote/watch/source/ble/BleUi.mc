@@ -513,7 +513,8 @@ class BleSetupView extends WatchUi.View {
             _nextIsCheck = false;
             fail(BleUi.str(_checkOnly ? Rez.Strings.BtErrNotPaired : Rez.Strings.BtNotAddedYet));
         } else {
-            fail(BleUi.error(code));
+            var extra = Edition.setupHint(code);
+            fail(extra == null ? BleUi.error(code) : BleUi.error(code) + " " + (extra as String));
         }
     }
 

@@ -1,0 +1,10 @@
+<!-- Simulator only (sim-key.jungle): a made-up test VIN, so the pretend car works at once. -->
+<properties>
+    <!-- Your car's VIN (17 characters, on the windscreen or in the Tesla app).
+         Not a secret: it's printed on the car. The Bluetooth protocol needs it. -->
+    <property id="vin" type="string">5YJ3E1EA7KF123456</property>
+    <!-- Safety -->
+    <property id="allowUnlock" type="boolean">true</property>
+    <property id="holdToUnlock" type="boolean">true</property>
+    <property id="wristCheck" type="boolean">true</property>
+</properties>

@@ -1,5 +1,4 @@
 <strings>
-    <string id="AppName" scope="glance">Tesla Remote</string>
 
     <!-- Home -->
     <string id="Locked" scope="glance">Locked</string>
@@ -81,7 +80,6 @@
     <string id="ErrTimeout">Server didn't answer</string>
     <string id="ErrRePair">Needs re-pairing</string>
     <string id="ErrClock">Fix watch clock</string>
-    <string id="ErrDisabled">Feature is off</string>
     <string id="ErrRateLimited">Slow down a bit</string>
     <string id="ErrServer">Server problem</string>
     <string id="ErrAsleep">Car didn't wake up</string>
@@ -121,7 +119,6 @@
     <string id="BtStartHint">START to begin</string>
     <string id="BtTapCard">Tap key card on the console, then Confirm on the car screen.</string>
     <string id="BtTapHint">Then press START</string>
-    <string id="BtAllSet">Works without your phone now. Never leave the phone in the car.</string>
     <string id="BtDoneHint">Back to home…</string>
     <string id="BtKeyReady">Bluetooth key ready</string>
     <string id="NoteTryingBt">Phone can't reach car. Trying Bluetooth…</string>
@@ -129,7 +126,6 @@
     <string id="BtNotAddedYet">Not added yet. START to try again.</string>
     <string id="BtErrNotFound">Car not found. Get closer.</string>
     <string id="BtErrNotPaired">Key not on the car</string>
-    <string id="BtErrNoVin">Open the app once with your phone nearby.</string>
     <string id="BtErrCheck">Car reply failed check</string>
     <string id="BtErrLink">Bluetooth problem</string>
     <string id="BtErrUnconfirmed">Not confirmed by car</string>
@@ -146,7 +142,6 @@
     <string id="HintBtWrongCar">Key changed? Set up again in the car.</string>
     <string id="HintBtNotFound">Get within a few metres, retry.</string>
     <string id="HintBtNotPaired">In the car: Bluetooth key › Set up.</string>
-    <string id="HintBtNoVin">Open the app once near your phone.</string>
     <string id="HintBtCheck">Retry. If it repeats, set up again.</string>
     <string id="HintBtLink">Try again, or use your key card.</string>
 
@@ -159,7 +154,6 @@
     <string id="HintRePair">Pair again with a new code.</string>
     <string id="HintNewCode">Get a new code with admin pair.</string>
     <string id="HintClock">Sync the watch with your phone.</string>
-    <string id="HintDisabled">Switched off on your server.</string>
     <string id="HintWait">Wait a few minutes, then retry.</string>
     <string id="HintServer">Try again in a minute.</string>
     <string id="HintRefused">Check the car in the Tesla app.</string>

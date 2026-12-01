@@ -112,3 +112,16 @@ function debugUploadIsAscii(logger as Logger) as Boolean {
     Test.assertEqual(DebugUploader.ascii("plain 1.2s"), "plain 1.2s");
     return true;
 }
+
+// Key edition: the VIN typed in the settings. Never a "VIN" that can't be one.
+(:test)
+function vinFromSettings(logger as Logger) as Boolean {
+    Test.assert("5YJ3E1EA7KF123456".equals(BleKeyStore.normalizeVin("5yj3e1ea7kf123456")));
+    Test.assert("5YJ3E1EA7KF123456".equals(BleKeyStore.normalizeVin(" 5YJ3E1EA7 KF-123456 ")));
+    Test.assert(BleKeyStore.normalizeVin("") == null);
+    Test.assert(BleKeyStore.normalizeVin("5YJ3E1EA7KF12345") == null);   // 16
+    Test.assert(BleKeyStore.normalizeVin("5YJ3E1EA7KF1234567") == null); // 18
+    Test.assert(BleKeyStore.normalizeVin("5YJ3E1EA7KF12345O") == null);  // O is never in a VIN
+    Test.assert(BleKeyStore.normalizeVin("5YJ3E1EA7KF12345!") == null);
+    return true;
+}

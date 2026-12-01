@@ -107,10 +107,13 @@ class BleDebugView extends WatchUi.View {
         }
         var last = top + _visible < rows.size() ? top + _visible : rows.size();
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        // Also: how much is still waiting to go to the server (`make watch-log`).
-        var n = BleDebug.unsentCount();
-        var sent = n == 0 ? BleUi.str(Rez.Strings.DbgAllSent) : Lang.format(BleUi.str(Rez.Strings.DbgToSend), [n]);
-        dc.drawText(cx, h * 0.92, Graphics.FONT_XTINY, last.toString() + "/" + rows.size().toString() + " · " + sent, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        var footer = last.toString() + "/" + rows.size().toString();
+        if (Edition.PHONE) {
+            // Also: how much is still waiting to go to the server (`make watch-log`).
+            var n = BleDebug.unsentCount();
+            footer += " · " + (n == 0 ? BleUi.str(Rez.Strings.DbgAllSent) : Lang.format(BleUi.str(Rez.Strings.DbgToSend), [n]));
+        }
+        dc.drawText(cx, h * 0.92, Graphics.FONT_XTINY, footer, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 }
 

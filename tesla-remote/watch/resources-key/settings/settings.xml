@@ -1,0 +1,14 @@
+<settings>
+    <setting propertyKey="@Properties.vin" title="@Strings.SetVin">
+        <settingConfig type="alphaNumeric" maxLength="17"/>
+    </setting>
+    <setting propertyKey="@Properties.allowUnlock" title="@Strings.AllowUnlockSetting">
+        <settingConfig type="boolean"/>
+    </setting>
+    <setting propertyKey="@Properties.holdToUnlock" title="@Strings.HoldUnlockSetting">
+        <settingConfig type="boolean"/>
+    </setting>
+    <setting propertyKey="@Properties.wristCheck" title="@Strings.WristSetting">
+        <settingConfig type="boolean"/>
+    </setting>
+</settings>
