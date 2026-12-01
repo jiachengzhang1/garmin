@@ -59,6 +59,8 @@ What happens when you open the app without the phone:
 | Your car's name | Often "not seen": Garmin watches don't read the part of the signal that holds the name. That's fine; the watch then uses the Tesla beacon |
 | Other Tesla names | Other Teslas nearby that the watch could identify (never used) |
 
+**Debug log** (*Bluetooth key → Debug log*) lists the steps of the last tries (up to 150 lines, kept across app restarts). Each try starts with a yellow `== action time` line. The other lines show seconds since that start and one step: the scan (adverts heard, Tesla beacons with signal strength, whether your car's name was seen), which car was picked, connecting, subscribing, each message sent and received (size and protobuf field numbers only), the handshake and reply checks, and the final result. UP/DOWN scrolls, START clears it. It never records keys, the VIN or message contents. When something fails, photograph the screens and send them.
+
 Hold-to-unlock and *Unlock only on wrist* apply here too, and so does the server's `unlock` switch (the watch remembers it from the last status).
 
 ## Remove it

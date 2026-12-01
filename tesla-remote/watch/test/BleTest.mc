@@ -285,3 +285,31 @@ function bleAdvertisementFindsTheCar(logger as Logger) as Boolean {
     Test.assert(TeslaAdv.nameIn(Bytes.fromHex("0509ff000102")) == null);
     return true;
 }
+
+// The debug log keeps the last lines, survives in storage, and summarises
+// car messages by field numbers only (no contents).
+(:test)
+function bleDebugLogKeepsStepsNotSecrets(logger as Logger) as Boolean {
+    BleDebug.clear();
+    BleDebug.mark(BleDebug.sym(:unlock));
+    for (var i = 0; i < BleDebug.MAX + 5; i++) {
+        BleDebug.add("step " + i.toString());
+    }
+    var l = BleDebug.lines();
+    Test.assertEqual(l.size(), BleDebug.MAX);
+    Test.assert(l[l.size() - 1].find("step " + (BleDebug.MAX + 4).toString()) != null);
+    BleDebug._lines = null; // reload from storage
+    Test.assertEqual(BleDebug.lines().size(), BleDebug.MAX);
+    Test.assertEqual(BleDebug.sym(:handshake), "handshake");
+
+    var s = BleDebug.reply(Bytes.fromHex(BleVectors.SESSION_REPLY));
+    Test.assert(s.find("[6, 7, 13, 15, 50]") != null || s.find("[6,7,13,15,50]") != null);
+    Test.assert(s.find("sig") != null);
+    // Field numbers and sizes only: none of the car's key bytes.
+    Test.assert(s.find("c7a1f471") == null);
+    Test.assertEqual(BleDebug.reply(Bytes.fromHex("ff")), "1B undecodable");
+    BleDebug.clear();
+    Application.Storage.deleteValue(BleDebug.KEY);
+    BleDebug._lines = null;
+    return true;
+}

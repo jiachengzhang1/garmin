@@ -120,6 +120,7 @@ class BleKey {
             return;
         }
         stopIdle();
+        BleDebug.mark(BleDebug.sym(action) + (_connected ? " (connected)" : ""));
         _action = action;
         _onStep = onStep;
         _onDone = onDone;
@@ -169,6 +170,7 @@ class BleKey {
         _routing = Bytes.random(16);
         _uuid = Bytes.random(16);
         startTimer(REPLY_MS);
+        BleDebug.add("ready: sending " + BleDebug.sym(action));
         if (action == :addKey) {
             _phase = :addKey;
             _link.sendThen(TeslaProto.addKeyRequest(_pub), method(:onAddKeySent));
@@ -212,8 +214,10 @@ class BleKey {
         }
         var msg = Pb.parse(message);
         if (msg == null || !isForUs(msg)) {
+            BleDebug.add("rx not for us: " + BleDebug.reply(message));
             return;
         }
+        BleDebug.add("rx " + BleDebug.sym(_phase) + ": " + BleDebug.reply(message));
         if (_phase == :status) {
             var lk = TeslaProto.lockState(message);
             if (lk != null) {
@@ -223,6 +227,7 @@ class BleKey {
         }
         if (_phase == :handshake) {
             var err = _session.acceptSessionInfo(message, _kp as Cryptography.KeyPair, _uuid);
+            BleDebug.add("handshake: " + (err == null ? "ok" : err as String) + (_session.notPaired ? " (signed not-paired)" : ""));
             if (err != null && _link.tryAnother()) {
                 // Found by beacon only, and this car isn't ours (or won't talk
                 // to us): the link moves on to the next car it saw.
@@ -267,6 +272,7 @@ class BleKey {
                 Bytes.random(12), _session.carNow() + COMMAND_TTL_S));
         } else if (_phase == :command) {
             var err = _session.checkReply(message);
+            BleDebug.add("reply check: " + (err == null ? "ok (signed)" : err as String));
             if ("unconfirmed".equals(err)) {
                 return; // unsigned: ignore it and wait for the car's signed reply (or time out)
             }
@@ -289,6 +295,7 @@ class BleKey {
     function onTimeout() as Void {
         _timer = null;
         var connecting = _phase == :connecting;
+        BleDebug.add("timeout in phase " + BleDebug.sym(_phase));
         if (connecting) {
             close(); // stop scanning
         }
@@ -300,6 +307,7 @@ class BleKey {
             return;
         }
         stopTimer();
+        BleDebug.add("done: " + (ok ? "OK " : "FAIL ") + code);
         var done = _onDone as BleDone;
         var finished = _action as Symbol;
         _action = null;
@@ -362,6 +370,7 @@ var gBle as BleKey or Null = null;
 function bleKey() as BleKey or Null {
     var vin = BleKeyStore.vin();
     if (vin == null) {
+        BleDebug.mark("no VIN saved (open the app once with the phone)");
         return null;
     }
     if (gBle == null || !(gBle as BleKey).vin().equals(vin)) {

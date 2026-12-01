@@ -180,6 +180,10 @@
     <string id="BtUnlockItem">Unlock · Bluetooth</string>
     <string id="BtSafety">Safety tips</string>
     <string id="BtScan">Scan test</string>
+    <string id="BtDebug">Debug log</string>
+    <string id="BtDebugSub">Steps of the last tries</string>
+    <string id="BtDebugEmpty">Nothing logged yet. Try Scan test, Set up or Lock, then come back.</string>
+    <string id="BtDebugClear">Clear the debug log?</string>
     <string id="BtScanSub">What the watch sees</string>
     <string id="BtScanDevices">Devices seen</string>
     <string id="BtScanNamed">named</string>

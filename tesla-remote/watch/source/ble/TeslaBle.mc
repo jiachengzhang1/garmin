@@ -43,6 +43,13 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
     private var _gather as Later or Null = null;
     private var _dropOne as Boolean = false;   // ignore the old car's disconnect
 
+    // Debug counters for the scan (see BleDebug).
+    private var _adverts as Number = 0;
+    private var _named as Number = 0;
+    private var _teslaNamed as Number = 0;
+    private var _summaryAt as Number = 0;
+    private var _rxChunks as Number = 0;
+
     function initialize(onReady as LinkReady, onMessage as LinkMessage, onError as LinkError) {
         BleDelegate.initialize();
         _service = BluetoothLowEnergy.stringToUuid("00000211-b2d1-43f0-9b88-960cebf8b91e");
@@ -61,6 +68,12 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
         _tried = 0;
         _byName = false;
         _dropOne = false;
+        _adverts = 0;
+        _named = 0;
+        _teslaNamed = 0;
+        _summaryAt = System.getTimer();
+        BleDebug.add("scan for " + localName.substring(0, 5) + "… profile " + (_profileReady ? "ready" : "registering")
+            + ", free conns " + BluetoothLowEnergy.getAvailableConnectionCount().toString());
         BluetoothLowEnergy.setDelegate(self);
         if (_profileReady) {
             BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_SCANNING);
@@ -76,6 +89,7 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
     }
 
     function onProfileRegister(uuid as BluetoothLowEnergy.Uuid, status as BluetoothLowEnergy.Status) as Void {
+        BleDebug.add("profile status " + status.toString());
         if (status == BluetoothLowEnergy.STATUS_SUCCESS) {
             _profileReady = true;
             BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_SCANNING);
@@ -84,14 +98,35 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
         }
     }
 
+    function onScanStateChange(state as BluetoothLowEnergy.ScanState, status as BluetoothLowEnergy.Status) as Void {
+        BleDebug.add("scan state " + state.toString() + " status " + status.toString());
+    }
+
     function onScanResults(scanResults as BluetoothLowEnergy.Iterator) as Void {
         if (_device != null || _closing) {
             return;
         }
         for (var r = scanResults.next(); r != null; r = scanResults.next()) {
             var result = r as BluetoothLowEnergy.ScanResult;
-            var kind = TeslaAdv.classify(result.getDeviceName(), result.getRawData(), _name);
+            var name = result.getDeviceName();
+            var raw = result.getRawData();
+            var kind = TeslaAdv.classify(name, raw, _name);
+            _adverts++;
+            if (name == null) {
+                name = TeslaAdv.nameIn(raw);
+            }
+            if (name != null) {
+                _named++;
+                var n = name as String;
+                if (kind == TeslaAdv.NONE && n.length() == 18 && "S".equals(n.substring(0, 1))) {
+                    _teslaNamed++;
+                    if (_teslaNamed <= 3) {
+                        BleDebug.add("other Tesla name " + n.substring(0, 5) + "… rssi " + result.getRssi().toString());
+                    }
+                }
+            }
             if (kind == TeslaAdv.OURS) {
+                BleDebug.add("OUR NAME seen, rssi " + result.getRssi().toString() + (result.getDeviceName() == null ? " (from raw)" : ""));
                 _byName = true;
                 stopGather();
                 connectTo(result);
@@ -99,6 +134,11 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
             } else if (kind == TeslaAdv.BEACON) {
                 remember(result, result.getRssi());
             }
+        }
+        if (System.getTimer() - _summaryAt >= 3000) {
+            _summaryAt = System.getTimer();
+            BleDebug.add("scan: " + _adverts.toString() + " adverts, " + _named.toString() + " named, "
+                + _cars.size().toString() + " Tesla beacons");
         }
         if (_cars.size() > 0 && _gather == null) {
             _gather = new Later();
@@ -125,6 +165,7 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
         if (at >= MAX_CARS) {
             return;
         }
+        BleDebug.add("Tesla beacon #" + (_cars.size() + 1).toString() + " rssi " + rssi.toString());
         _cars = _cars.slice(0, at).add(result).addAll(_cars.slice(at, null));
         _rssi = _rssi.slice(0, at).add(rssi).addAll(_rssi.slice(at, null));
         if (_cars.size() > MAX_CARS) {
@@ -136,6 +177,7 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
     function onGathered() as Void {
         _gather = null;
         if (_device == null && !_closing && _cars.size() > 0) {
+            BleDebug.add("picked strongest of " + _cars.size().toString() + " beacons: rssi " + _rssi[0].toString());
             _tried = 0;
             connectTo(_cars[0]);
         }
@@ -153,10 +195,13 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
         try {
             _device = BluetoothLowEnergy.pairDevice(result);
         } catch (e) {
+            BleDebug.add("pairDevice threw: " + e.getErrorMessage());
             _device = null; // e.g. too many paired devices
         }
         if (_device == null) {
             fail("connect");
+        } else {
+            BleDebug.add("connecting…");
         }
     }
 
@@ -167,6 +212,7 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
             return false;
         }
         _tried++;
+        BleDebug.add("not this car: trying beacon #" + (_tried + 1).toString() + " rssi " + _rssi[_tried].toString());
         _queue = [];
         _framer.reset();
         _onSent = null;
@@ -181,6 +227,7 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
     }
 
     function onConnectedStateChanged(device as BluetoothLowEnergy.Device, state as BluetoothLowEnergy.ConnectionState) as Void {
+        BleDebug.add("conn state " + state.toString() + (_dropOne ? " (old car)" : "") + (_closing ? " (closing)" : ""));
         if (state == BluetoothLowEnergy.CONNECTION_STATE_CONNECTED) {
             var service = device.getService(_service);
             if (service == null) {
@@ -198,6 +245,7 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
                 fail("no_cccd");
                 return;
             }
+            BleDebug.add("service ok, subscribing");
             cccd.requestWrite([0x02, 0x00]b); // subscribe (indications), as Tesla's client does
         } else if (_dropOne) {
             _dropOne = false; // the car we just left
@@ -207,6 +255,7 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
     }
 
     function onDescriptorWrite(descriptor as BluetoothLowEnergy.Descriptor, status as BluetoothLowEnergy.Status) as Void {
+        BleDebug.add("subscribe status " + status.toString());
         if (status == BluetoothLowEnergy.STATUS_SUCCESS) {
             _onReady.invoke();
         } else {
@@ -223,7 +272,9 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
     // Send one message (length-prefixed, in chunks, one write at a time).
     function send(message as ByteArray) as Void {
         var wasIdle = _queue.size() == 0;
-        _queue.addAll(Framer.split(message, CHUNK));
+        var chunks = Framer.split(message, CHUNK);
+        BleDebug.add("tx " + message.size().toString() + "B in " + chunks.size().toString() + " writes");
+        _queue.addAll(chunks);
         if (wasIdle) {
             writeNext();
         }
@@ -238,6 +289,7 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
 
     function onCharacteristicWrite(characteristic as BluetoothLowEnergy.Characteristic, status as BluetoothLowEnergy.Status) as Void {
         if (status != BluetoothLowEnergy.STATUS_SUCCESS) {
+            BleDebug.add("write status " + status.toString() + ", " + _queue.size().toString() + " left");
             fail("write");
             return;
         }
@@ -254,7 +306,15 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
     }
 
     function onCharacteristicChanged(characteristic as BluetoothLowEnergy.Characteristic, value as ByteArray) as Void {
+        if (_rxChunks == 0) {
+            BleDebug.add("rx first chunk " + value.size().toString() + "B: " + Bytes.toHex(value.slice(0, value.size() < 4 ? value.size() : 4)) + "…");
+        }
+        _rxChunks++;
         var msgs = _framer.push(value);
+        if (msgs.size() > 0) {
+            BleDebug.add("rx " + msgs.size().toString() + " msg in " + _rxChunks.toString() + " chunks");
+            _rxChunks = 0;
+        }
         for (var i = 0; i < msgs.size() && !_closing; i++) {
             _onMessage.invoke(msgs[i]);
         }
@@ -264,12 +324,17 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
         if (_closing) {
             return;
         }
+        BleDebug.add("link fail: " + code);
         close();
         _onError.invoke(code);
     }
 
     function close() as Void {
+        if (!_closing) {
+            BleDebug.add("link close (" + _adverts.toString() + " adverts seen)");
+        }
         _closing = true;
+        _rxChunks = 0;
         _queue = [];
         _framer.reset();
         _onSent = null;

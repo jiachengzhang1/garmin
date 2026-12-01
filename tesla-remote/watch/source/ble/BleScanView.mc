@@ -74,6 +74,7 @@ class BleScanView extends WatchUi.View {
     private var _left as Number = SECONDS;
     private var _tick as Later = new Later();
     private var _noVin as Boolean = false;
+    private var _stopped as Boolean = false;
 
     function initialize() {
         View.initialize();
@@ -91,6 +92,7 @@ class BleScanView extends WatchUi.View {
         if (gBle != null) {
             (gBle as BleKey).cancel(); // one Bluetooth user at a time
         }
+        BleDebug.mark("scan test");
         var p = new BleScanProbe(TeslaProto.localName(vin as String));
         _probe = p;
         BluetoothLowEnergy.setDelegate(p);
@@ -108,8 +110,14 @@ class BleScanView extends WatchUi.View {
 
     function stop() as Void {
         _tick.stop();
-        if (_probe != null) {
+        if (_probe != null && !_stopped) {
+            _stopped = true;
             BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_OFF);
+            var p = _probe as BleScanProbe;
+            BleDebug.add("scan test: " + p.seen.size().toString() + " devices (" + p.named.toString() + " named), "
+                + p.beacons.toString() + " Tesla beacons best " + p.bestRssi.toString() + ", our name "
+                + (p.ourName ? "SEEN" : "not seen") + ", other Tesla names " + p.otherTeslaNames.toString()
+                + (p.scanError ? ", SCAN ERROR" : ""));
         }
     }
 

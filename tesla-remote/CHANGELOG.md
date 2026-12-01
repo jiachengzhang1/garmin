@@ -10,6 +10,9 @@ beacon). So the watch never matched the name.
   Tesla beacon**. If the handshake shows it's another car (`wrong_car`, not paired, bad signature),
   it moves on to the next beacon it heard (up to 4). The car-key check still refuses every car but
   yours, so this doesn't loosen security.
+- New **Bluetooth key → Debug log**: every Bluetooth step (scan, car picked, connect, subscribe,
+  sizes and field numbers of messages, handshake/reply check results, final code) with timings,
+  kept for the last 150 lines. No keys, VIN or message contents.
 - New **Bluetooth key → Scan test**: 10 s of listening that shows devices seen, Tesla beacons with
   signal strength, and whether your car's name is readable. It never connects or sends anything.
 
