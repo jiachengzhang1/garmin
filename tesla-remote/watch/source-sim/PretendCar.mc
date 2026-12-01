@@ -86,6 +86,10 @@ class PretendCarLink {
         return false;
     }
 
+    function receiving() as Boolean {
+        return false;
+    }
+
     function close() as Void {
         _open = false;
         _outbox = [];

@@ -70,11 +70,13 @@ module BleKeyStore {
 class BleKey {
 
     const CONNECT_MS = 35000;   // finding + connecting (incl. the watch's "Continue" prompt)
-    const REPLY_MS = 8000;      // each answer from the car
+    const REPLY_MS = 12000;     // first part of each answer from the car (chunks can be ~1 s apart)
     const COMMAND_TTL_S = 15;   // a sent command is void after this
     const BUSY_RETRY_MS = 1000; // car busy (waking up): send a fresh command after this
     const MAX_BUSY = 4;         // ... at most this many times, within COMMAND_TTL_S
     const ACCEPT_MS = 3000;     // after a signed "accepted", wait this long for the final reply
+    const EXTEND_MS = 2000;     // a reply is still arriving: wait this much longer...
+    const MAX_EXTENDS = 10;     // ... at most this many times (20 s): the car's chunks can come ~1 s apart
 
     private var _vin as String;
     private var _link as CarLink;
@@ -102,6 +104,7 @@ class BleKey {
     private var _accepted as Boolean = false; // the car signed "accepted" for this command
     private var _sentStep as Boolean = false; // :sent reported (log once, even with retries)
     private var _cmdStart as Number = 0;
+    private var _extends as Number = 0;      // timer extensions while a reply was arriving
 
     function initialize(vin as String) {
         _vin = vin;
@@ -392,6 +395,15 @@ class BleKey {
     function onTimeout() as Void {
         _timer = null;
         var connecting = _phase == :connecting;
+        if (!connecting && _extends < MAX_EXTENDS && _link.receiving()) {
+            // The car is answering, just slowly (Bluetooth chunks ~1 s apart
+            // on the watch): wait for the rest instead of giving up mid-reply.
+            _extends++;
+            BleDebug.add("reply still arriving, waiting (" + _extends.toString() + ")");
+            _timer = new Later();
+            (_timer as Later).start(method(:onTimeout), EXTEND_MS, false);
+            return;
+        }
         BleDebug.add("timeout in phase " + BleDebug.sym(_phase) + (_accepted ? " (after signed accept)" : ""));
         if (_phase == :command && _accepted) {
             // The car signed "accepted" for this exact command; the final reply
@@ -460,6 +472,7 @@ class BleKey {
 
     private function startTimer(ms as Number) as Void {
         stopTimer();
+        _extends = 0;
         _timer = new Later();
         (_timer as Later).start(method(:onTimeout), ms, false);
     }

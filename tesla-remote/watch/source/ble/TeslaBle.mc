@@ -18,7 +18,8 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
     const CHUNK = 20;          // bytes per write (default BLE MTU 23 minus 3)
     const GATHER_MS = 1500;    // after the first beacon, listen this long for others
     const MAX_CARS = 4;        // beacons remembered per scan
-    const NEAR_RSSI = -60;     // setup: inside the car it measured -44..-49; a car next door -85..-94
+    const NEAR_RSSI = -60;
+    const RX_GAP_MS = 3000;    // a message counts as still arriving if a chunk came this recently     // setup: inside the car it measured -44..-49; a car next door -85..-94
 
     private static var _profileReady as Boolean = false;
     private static var _registering as Boolean = false;
@@ -51,6 +52,7 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
     private var _teslaNamed as Number = 0;
     private var _summaryAt as Number = 0;
     private var _rxChunks as Number = 0;
+    private var _lastRx as Number = 0;
     private var _nearOnly as Boolean = false;
     private var _weak as Number = 0;
 
@@ -108,6 +110,10 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
     // A car was found and is being connected.
     function found() as Boolean {
         return _device != null;
+    }
+
+    function receiving() as Boolean {
+        return !_closing && _framer.pending() > 0 && System.getTimer() - _lastRx < RX_GAP_MS;
     }
 
     // A device still paired from an earlier attempt (e.g. one cancelled while
@@ -389,6 +395,7 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
             BleDebug.add("rx first chunk " + value.size().toString() + "B: " + Bytes.toHex(value.slice(0, value.size() < 4 ? value.size() : 4)) + "…");
         }
         _rxChunks++;
+        _lastRx = System.getTimer();
         var msgs = _framer.push(value);
         if (msgs.size() > 0) {
             BleDebug.add("rx " + msgs.size().toString() + " msg in " + _rxChunks.toString() + " chunks");

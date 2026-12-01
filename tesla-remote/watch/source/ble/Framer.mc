@@ -42,6 +42,11 @@ class Framer {
         return done;
     }
 
+    // Bytes of a message still being received (0 = between messages).
+    function pending() as Number {
+        return _inbuf.size();
+    }
+
     function reset() as Void {
         _inbuf = []b;
     }

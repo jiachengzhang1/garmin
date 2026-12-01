@@ -2,6 +2,16 @@
 
 Version numbers follow MAJOR.MINOR.PATCH.
 
+## 0.7.5 — 2026-12-01 (watch only)
+First real-car run: setup added the key ✅ (the car lists it as "Unknown": the watch is none of
+Tesla's key types). The check then timed out **while the car's signed answer was arriving**:
+- On the watch, the car's Bluetooth chunks (20 bytes) come about **1 s apart**, and Connect IQ
+  has no way to ask for a faster link. A signed handshake reply is 177 bytes, so ~9 s; the watch
+  gave up after 8 s. Now it waits 12 s for an answer to start, and keeps waiting (2 s at a time,
+  up to 20 s more) while a reply is still arriving.
+- The 31-byte messages the car also sends (field 3 only) are a retired format Tesla's own library
+  ignores too; the log keeps calling them "not for us".
+
 ## 0.7.4 — 2026-12-01 (server only)
 - **Clearer alert emails.** Each one now says whether something was **blocked** or **happened**:
   "BLOCKED: wrong pairing codes tried" (nothing was paired) vs "NEW WATCH ADDED: <name>" (it can

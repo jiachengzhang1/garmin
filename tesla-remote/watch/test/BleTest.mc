@@ -190,12 +190,14 @@ function bleFramerSplitsAndRejoins(logger as Logger) as Boolean {
     got.addAll(f.push(chunks[0]));
     got.addAll(f.push(chunks[1]));
     Test.assertEqual(got.size(), 0); // not complete yet
+    Test.assertEqual(f.pending(), 40); // part of a reply is here: BleKey keeps waiting
     var tail = chunks[2].slice(0, null);
     tail.addAll([0x00, 0x02, 0xAA, 0xBB]b);
     got.addAll(f.push(tail));
     Test.assertEqual(got.size(), 2);
     Test.assertEqual(Bytes.toHex(got[0]), Bytes.toHex(msg));
     Test.assertEqual(Bytes.toHex(got[1]), "aabb");
+    Test.assertEqual(f.pending(), 0); // between messages
 
     // A length over Tesla's 1024-byte limit is garbage: dropped, not buffered.
     Test.assertEqual(f.push([0xFF, 0xFF, 0x01]b).size(), 0);

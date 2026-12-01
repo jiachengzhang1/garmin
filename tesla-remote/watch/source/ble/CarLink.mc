@@ -14,4 +14,7 @@ typedef CarLink as interface {
     function tryAnother() as Boolean;
     // A car was found and is being connected (so a timeout isn't "not found").
     function found() as Boolean;
+    // Part of a message has arrived and more came in the last few seconds.
+    // The car's chunks can come ~1 s apart, so a 177-byte reply takes ~9 s.
+    function receiving() as Boolean;
 };
