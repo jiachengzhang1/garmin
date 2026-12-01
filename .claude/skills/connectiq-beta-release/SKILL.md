@@ -55,7 +55,7 @@ watch preselected (e.g. *Forerunner 970 (S/N …)*).
 
 The upload page knows the new version at once, but the **store** (what phones and watches get)
 can lag from minutes to an hour. Until then, syncing or "Add To Device" installs the **old**
-version. Seen 2026-11-30: 0.7.2 uploaded, and the store still served 0.7.1 for 15+ minutes.
+version. Seen 2026-11-30: 0.7.2 took about 25 minutes to replace 0.7.1 (`Internal: 3` → `Internal: 4`).
 
 - The app page's **Additional Information → Version** (e.g. `0.7.1 (Internal: 3)`) is what
   devices get. `find` "Version text under Additional Information"; the page needs ~3 s to render.
