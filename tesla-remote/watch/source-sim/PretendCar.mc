@@ -32,7 +32,7 @@ class PretendCarLink {
         _onMessage = onMessage; // (the pretend car never fails the link)
     }
 
-    function start(localName as String) as Void {
+    function start(localName as String, nearOnly as Boolean) as Void {
         _open = true;
         after(FIND_MS, method(:onFound));
     }

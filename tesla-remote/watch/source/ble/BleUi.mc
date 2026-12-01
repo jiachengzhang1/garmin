@@ -57,6 +57,8 @@ module BleUi {
             id = Rez.Strings.HintBtNoVin;
         } else if (code.equals("wrong_car")) {
             id = Rez.Strings.HintBtWrongCar;
+        } else if (code.equals("declined")) {
+            id = Rez.Strings.HintBtDeclined;
         } else if (code.equals("rejected") || code.equals("fault7")) {
             id = Rez.Strings.HintRefused;
         } else if (code.equals("fault1")) {
@@ -83,6 +85,8 @@ module BleUi {
             id = Rez.Strings.BtErrNoVin;
         } else if (code.equals("wrong_car")) {
             id = Rez.Strings.BtErrWrongCar;
+        } else if (code.equals("declined")) {
+            id = Rez.Strings.BtErrDeclined;
         } else if (code.equals("rejected") || code.equals("fault7")) {
             id = Rez.Strings.ErrFailed;
         } else if (code.equals("fault1")) {
@@ -311,9 +315,10 @@ class BleSetupView extends WatchUi.View {
         _nextIsCheck = checkOnly;
     }
 
-    function onHide() as Void {
-        cancel();
-    }
+    // No onHide() cancel: the watch's own "open connection? Continue" prompt
+    // covers this screen while connecting, and cancelling then killed every
+    // setup (seen at the car). BACK cancels (BleSetupDelegate), and leaving
+    // the app hangs up (TeslaRemoteApp.onStop).
 
     function cancel() as Void {
         if (_key != null) {

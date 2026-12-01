@@ -5,7 +5,8 @@ import Toybox.Lang;
 // pretend car (source-sim/), so the Bluetooth screens can be reviewed
 // without a Tesla. newCarLink() picks the right one at build time.
 typedef CarLink as interface {
-    function start(localName as String) as Void;
+    // nearOnly: before the car is known (setup), only accept a car right next to the watch.
+    function start(localName as String, nearOnly as Boolean) as Void;
     function send(message as ByteArray) as Void;
     function sendThen(message as ByteArray, onSent as LinkReady) as Void;
     function close() as Void;

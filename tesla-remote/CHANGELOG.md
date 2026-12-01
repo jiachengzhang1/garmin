@@ -2,6 +2,19 @@
 
 Version numbers follow MAJOR.MINOR.PATCH.
 
+## 0.7.2 — 2026-12-01 (watch only)
+Second car test, read from the new debug log: the watch **found the car** (beacon at -44 dBm) and
+started connecting, then cancelled itself.
+- **Fixed:** the watch's own prompt *"Unknown BLE will use an open connection. Continue"* covers
+  the setup screen, and the setup screen cancelled whenever it was covered. It also ignored results
+  after that cancel, so it showed "Finding car…" forever. Only BACK cancels now.
+- Setup (car not learned yet) only accepts a car with a strong signal (better than -70 dBm; in the
+  car it's about -45), never a neighbour's Tesla at -85 to -95.
+- Choosing anything but *Continue* on that prompt now says so ("Not allowed. Choose Continue when
+  the watch asks.") instead of a generic Bluetooth error. The finding screen says "Watch asks?
+  Choose Continue".
+- Finding + connecting may take up to 35 s (was 20 s), to leave time for the prompt.
+
 ## 0.7.1 — 2026-12-01 (watch only)
 First try at the real car: **"Car not found"**. Garmin watches scan passively and never see the
 Bluetooth "scan response", which is where a Tesla puts its name (its main packet is full with a

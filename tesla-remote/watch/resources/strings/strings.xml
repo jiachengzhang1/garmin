@@ -114,7 +114,7 @@
     <string id="BtRemovedBody">Also remove it in the car: Controls › Locks.</string>
     <string id="HoldToConfirm">Hold to confirm</string>
     <string id="BtFinding">Finding car…</string>
-    <string id="BtFindingSub">Stay close to the car</string>
+    <string id="BtFindingSub">Watch asks? Choose Continue</string>
     <string id="BtIntro">Sit in the car with your key card handy.</string>
     <string id="BtCheckIntro">Checks the car still knows this watch.</string>
     <string id="BtStartHint">START to begin</string>
@@ -132,6 +132,8 @@
     <string id="HintBtUnconfirmed">Check the car before you leave.</string>
     <string id="BtErrNoPin">Set up the key again</string>
     <string id="BtErrWrongCar">Not your car</string>
+    <string id="BtErrDeclined">Not allowed. Choose Continue when the watch asks.</string>
+    <string id="HintBtDeclined">When the watch asks, choose Continue.</string>
     <string id="HintBtWrongCar">Key changed? Set up again in the car.</string>
     <string id="HintBtNotFound">Get within a few metres, retry.</string>
     <string id="HintBtNotPaired">In the car: Bluetooth key › Set up.</string>

@@ -18,6 +18,7 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
     const CHUNK = 20;          // bytes per write (default BLE MTU 23 minus 3)
     const GATHER_MS = 1500;    // after the first beacon, listen this long for others
     const MAX_CARS = 4;        // beacons remembered per scan
+    const NEAR_RSSI = -70;     // setup: inside the car is about -45; a car next door is -85 or weaker
 
     private static var _profileReady as Boolean = false;
 
@@ -49,6 +50,8 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
     private var _teslaNamed as Number = 0;
     private var _summaryAt as Number = 0;
     private var _rxChunks as Number = 0;
+    private var _nearOnly as Boolean = false;
+    private var _weak as Number = 0;
 
     function initialize(onReady as LinkReady, onMessage as LinkMessage, onError as LinkError) {
         BleDelegate.initialize();
@@ -60,8 +63,10 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
         _onError = onError;
     }
 
-    function start(localName as String) as Void {
+    function start(localName as String, nearOnly as Boolean) as Void {
         _name = localName;
+        _nearOnly = nearOnly;
+        _weak = 0;
         _closing = false;
         _cars = [];
         _rssi = [];
@@ -72,7 +77,7 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
         _named = 0;
         _teslaNamed = 0;
         _summaryAt = System.getTimer();
-        BleDebug.add("scan for " + localName.substring(0, 5) + "… profile " + (_profileReady ? "ready" : "registering")
+        BleDebug.add("scan for " + localName.substring(0, 5) + "…" + (nearOnly ? " near only," : "") + " profile " + (_profileReady ? "ready" : "registering")
             + ", free conns " + BluetoothLowEnergy.getAvailableConnectionCount().toString());
         BluetoothLowEnergy.setDelegate(self);
         if (_profileReady) {
@@ -148,6 +153,13 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
 
     // Keep the beacon list sorted by signal, one entry per car.
     private function remember(result as BluetoothLowEnergy.ScanResult, rssi as Number) as Void {
+        if (_nearOnly && rssi < NEAR_RSSI) {
+            _weak++;
+            if (_weak <= 3) {
+                BleDebug.add("ignored far Tesla rssi " + rssi.toString() + " (setup needs > " + NEAR_RSSI.toString() + ")");
+            }
+            return;
+        }
         for (var i = 0; i < _cars.size(); i++) {
             if (_cars[i].isSameDevice(result)) {
                 if (rssi > _rssi[i]) {
@@ -228,6 +240,10 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
 
     function onConnectedStateChanged(device as BluetoothLowEnergy.Device, state as BluetoothLowEnergy.ConnectionState) as Void {
         BleDebug.add("conn state " + state.toString() + (_dropOne ? " (old car)" : "") + (_closing ? " (closing)" : ""));
+        if (state == 2 && !_dropOne) {
+            fail("declined"); // CONNECTION_STATE_REJECTED: "Continue" wasn't chosen on the watch's prompt
+            return;
+        }
         if (state == BluetoothLowEnergy.CONNECTION_STATE_CONNECTED) {
             var service = device.getService(_service);
             if (service == null) {

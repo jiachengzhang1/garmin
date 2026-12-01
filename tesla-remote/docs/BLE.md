@@ -22,7 +22,7 @@ The watch uses the Bluetooth path **only when the phone is not connected**. The 
 | Step | You do | The watch shows |
 |---|---|---|
 | 0 | Open the app once with the phone nearby. The watch learns the car's VIN from your server. | (normal home screen) |
-| 1 | Sit in the car with your **key card**. On the watch: **DOWN → Bluetooth key → Set up → START**. | `Finding car…` |
+| 1 | Sit in the car with your **key card**. On the watch: **DOWN → Bluetooth key → Set up → START**. If the watch asks *"Unknown BLE will use an open connection"*, choose **Continue**. | `Finding car…` |
 | 2 | Tap the **key card** on the console (behind the cup holders), then tap **Confirm** on the car screen. Press **START** on the watch. | `Tap key card on the console…` |
 | 3 | Wait for the check mark. | `Lock/unlock now works without phone.` ✅ |
 
@@ -45,6 +45,8 @@ What happens when you open the app without the phone:
 | Phone not with you, car unlocked | Press **START** |
 | `Car not in BT range` | Walk closer; pressing the button tries again |
 | You want the other action anyway | **DOWN**: the list starts with **Lock · Bluetooth** and **Unlock · Bluetooth** |
+| Watch asks *"Unknown BLE will use an open connection"* | Choose **Continue**. It's the watch's standard question for a Bluetooth device without Garmin pairing; the Tesla protocol does its own encryption and signing. |
+| `Not allowed. Choose Continue when the watch asks.` | You chose *Learn More* or BACK on that question: try again and choose **Continue** |
 | `Car not found. Get closer.` | Walk to within a few metres; Bluetooth range is short. Still not found? Run *Bluetooth key → Scan test* next to the car (below) |
 | `Key not on the car` | The key was removed from the car: repeat setup |
 | `Not your car` | A different car answered (or your car's key module was replaced): if it's really your car, repeat setup in the car |

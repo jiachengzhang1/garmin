@@ -65,7 +65,7 @@ module BleKeyStore {
 // every lock/unlock starts from a button press.
 class BleKey {
 
-    const CONNECT_MS = 20000;   // finding + connecting
+    const CONNECT_MS = 35000;   // finding + connecting (incl. the watch's "Continue" prompt)
     const REPLY_MS = 8000;      // each answer from the car
     const COMMAND_TTL_S = 15;   // a sent command is void after this
 
@@ -136,7 +136,8 @@ class BleKey {
             _phase = :connecting;
             onStep.invoke(:finding);
             startTimer(CONNECT_MS);
-            _link.start(TeslaProto.localName(_vin));
+            // Car not learned yet (setup): only a car right next to you, never a neighbour's.
+            _link.start(TeslaProto.localName(_vin), BleKeyStore.carPin() == null);
         }
     }
 
