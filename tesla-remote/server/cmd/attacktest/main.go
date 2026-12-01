@@ -36,6 +36,7 @@ type tester struct {
 	base   string
 	hc     *http.Client
 	failed int
+	warned int
 	dev    string
 	secret []byte
 }
@@ -64,8 +65,23 @@ func runMain(url string) int {
 		fmt.Printf("\n%d check(s) FAILED. Do not enable unlock until fixed.\n", t.failed)
 		return 1
 	}
+	if t.warned > 0 {
+		fmt.Printf("\nAll attacks were refused. ✔ (%d warning(s): extra protection that didn't trigger this time; see above)\n", t.warned)
+		return 0
+	}
 	fmt.Println("\nAll attacks were refused. ✔")
 	return 0
+}
+
+// warn reports extra protection that AWS doesn't guarantee. It never fails
+// the run: the hard check for the same attack is next to it.
+func (t *tester) warn(name string, ok bool, detail string) {
+	if ok {
+		fmt.Printf("[PASS] %s %s\n", name, detail)
+		return
+	}
+	t.warned++
+	fmt.Printf("[WARN] %s %s\n", name, detail)
 }
 
 func (t *tester) check(name string, ok bool, detail string) {
@@ -162,15 +178,24 @@ func (t *tester) run(ctx context.Context, d *app.Deps) {
 	s, _ = t.send(ctx, "POST", "/v1/pair", []byte(`{"code":"`+code+`"}`), nil)
 	t.check("pairing locks after 5 wrong codes (right code refused after)", lockedOut && s == http.StatusForbidden, fmt.Sprint(s))
 
-	// 3. Flooding the pairing route hits the edge throttle. API Gateway's
-	// throttle is approximate, so a short burst can slip through; 12 can't.
-	throttled := false
+	// 3. A pairing flood. HARD check: the server refuses every request.
+	// The edge throttle (API Gateway, 1 per 5 s on this route) is extra: AWS
+	// applies it only approximately, and 13 requests in ~1 s have got
+	// through it (2026-12-01), so it is a warning, not a failure.
+	throttled, allRefused, through := false, true, 0
 	for i := 0; i < 12; i++ {
-		if s, _ := t.send(ctx, "POST", "/v1/pair", []byte(`{"code":"123456"}`), nil); s == http.StatusTooManyRequests {
+		s, _ := t.send(ctx, "POST", "/v1/pair", []byte(`{"code":"123456"}`), nil)
+		switch s {
+		case http.StatusTooManyRequests:
 			throttled = true
+		case http.StatusForbidden:
+			through++
+		default:
+			allRefused = false
 		}
 	}
-	t.check("pairing flood is throttled", throttled, "")
+	t.check("pairing flood: every request refused", allRefused, "")
+	t.warn("pairing flood: edge throttle triggered", throttled, fmt.Sprintf("(%d of 12 reached the server, which refused them)", through))
 
 	// 4. Pair a temporary device the honest way.
 	time.Sleep(6 * time.Second)

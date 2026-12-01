@@ -39,7 +39,7 @@ Example: 5 app opens and 4 commands a day, every day, comes to about **$5.70/mon
 ## Guardrails against surprise bills
 
 - **Account budget email** at 50% and 80% of $5 (forecast) and at 100% (actual). Set in `platform/aws/account`.
-- **Edge throttling:** at most 2 requests a second reach the code.
+- **Edge throttling:** about 2 requests a second reach the code (AWS applies the limit approximately; short bursts can get through).
 - **Lambda run limit:** at most 2 copies at once.
 - **In-memory cache of the decrypted watch secret:** a flood of requests can't run up KMS charges.
 - **Tesla calls cached:** status asks Tesla at most once a minute.

@@ -8,7 +8,9 @@ Version numbers follow MAJOR.MINOR.PATCH.
   control the car; how to remove it). The AWS alarm texts start with "BLOCKED, nothing ran".
 - `make security` marks its pairing codes as test codes, so its emails say "security test: …"
   instead of looking like a real attack or a real new watch. The mark changes wording only.
-- `attacktest`: throttle timing can no longer hide the revoke and pairing-flood checks.
+- `attacktest`: throttle timing can no longer hide the revoke check. The pairing flood now
+  **fails** the run if any request isn't refused, and only **warns** if AWS's edge throttle
+  didn't trigger (AWS applies it approximately; SECURITY T4 corrected).
 - protobuf 1.36.12 (Dependabot).
 
 ## 0.7.3 — 2026-12-01 (watch only)
