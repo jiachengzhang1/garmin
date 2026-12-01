@@ -126,7 +126,7 @@ Tesla reads your car key's **public** half from a web page. Its dashboard refuse
    - Then **Custom domains → Set up a custom domain →** `key.<your domain>` → Activate. Cloudflare adds the DNS record itself.
      (On a Worker-type project: *Settings → Domains & Routes → Add → Custom domain*.)
 
-   > **Does your domain contain "tesla" or a Tesla product word like "cyber"** (e.g. <domain>)? Tesla's dashboard rejects those. Skip the custom domain and use the project's own address (`carkey.<account>.workers.dev` or `….pages.dev`) everywhere below, and set `key_domain = "carkey.<account>.workers.dev"` in `infra/terraform.tfvars`.
+   > **Does your domain contain "tesla" or a Tesla product word like "cyber"** (e.g. `cyber…labs.com`)? Tesla's dashboard rejects those. Skip the custom domain and use the project's own address (`carkey.<account>.workers.dev` or `….pages.dev`) everywhere below, and set `key_domain = "carkey.<account>.workers.dev"` in `infra/terraform.tfvars`.
 
 3. Check (a minute or two after activating):
 
@@ -148,7 +148,7 @@ Tesla reads your car key's **public** half from a web page. Its dashboard refuse
    Still *"Domain is not valid"*?
    - No slash at the end: `https://key.<your domain>`, not `…com/`.
    - Wait 5 minutes and retry (Tesla may cache a failed check).
-   - Use the project's own Cloudflare address instead (shown on the project page, e.g. `https://carkey.<account>.workers.dev` or `….pages.dev`); Tesla accepted that when it refused `key.<domain>` (likely the word "cyber"). Then set `key_domain = "carkey.<account>.workers.dev"` in `infra/terraform.tfvars` (no `https://`, no slash).
+   - Use the project's own Cloudflare address instead (shown on the project page, e.g. `https://carkey.<account>.workers.dev` or `….pages.dev`); Tesla accepted that when it refused a `key.` address on a domain containing "cyber". Then set `key_domain = "carkey.<account>.workers.dev"` in `infra/terraform.tfvars` (no `https://`, no slash).
    - Last resort: ask Fleet API support to allow your domain.
 
 5. Put the Client ID in `infra/terraform.tfvars` (replace `"pending"`), then:
