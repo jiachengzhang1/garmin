@@ -12,7 +12,7 @@
 | Lambda | 0 | Always-free tier: 1M requests/month. You'll use about 3,000. |
 | API Gateway (HTTP API) | ~0.01 | $1 per million requests. |
 | DynamoDB | ~0.01 | On-demand; a few thousand reads/writes. Storage is free (25 GB tier). |
-| CloudWatch logs | ~0 | Well under 5 GB/month free. |
+| CloudWatch logs | ~0 | Well under 5 GB/month free. Watch debug uploads add a few KB per Bluetooth try (at most 30 uploads/hour). |
 | CloudWatch alarms (6) + dashboard (1) | 0 | 10 alarms and 3 dashboards are free. |
 | SNS email alerts | 0 | 1,000 emails/month free. |
 | CloudTrail, Budgets | ~0.01 | First trail is free; 2 budgets are free. |

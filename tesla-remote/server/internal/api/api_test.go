@@ -488,3 +488,60 @@ func TestPairingEmailsSayWhatHappened(t *testing.T) {
 		t.Errorf("lockout email must say nothing was paired: %q", msg)
 	}
 }
+
+// Debug log uploads only write to the log: signed, size- and rate-limited,
+// cleaned of control characters, never an email or a car action.
+func TestDebugLogUploads(t *testing.T) {
+	e := newEnv(t, "lock")
+	var buf bytes.Buffer
+	e.pair()
+	e.srv.Log = slog.New(slog.NewJSONHandler(&buf, nil))
+	post := func(p string) (int, map[string]any) {
+		return e.do(e.signedReq("POST", "/v1/debug", p, nonce()))
+	}
+
+	before := e.alerts.count()
+	p := "== lock 14:02:33\n0.0 finding\x1b[31m red\n\n" + strings.Repeat("x", 300)
+	if s, out := post(p); s != http.StatusOK || out["n"] != float64(3) {
+		t.Fatalf("upload: %d %v", s, out)
+	}
+	var rec struct {
+		Event  string   `json:"event"`
+		Device string   `json:"device"`
+		Lines  []string `json:"lines"`
+	}
+	if err := json.Unmarshal(buf.Bytes(), &rec); err != nil {
+		t.Fatalf("log line: %v: %s", err, buf.String())
+	}
+	if rec.Event != "watch_debug" || rec.Device != e.dev || len(rec.Lines) != 3 ||
+		rec.Lines[0] != "== lock 14:02:33" || rec.Lines[1] != "0.0 finding[31m red" || len(rec.Lines[2]) != MaxDebugLineLen {
+		t.Fatalf("logged: %+v", rec)
+	}
+	if got := cleanDebug(strings.Repeat("a\n", 100)); len(got) != MaxDebugLines {
+		t.Fatalf("line cap: %d", len(got))
+	}
+
+	if s, _ := post(strings.Repeat("y", MaxDebugBytes+1)); s != http.StatusBadRequest {
+		t.Fatal("an oversized upload must be refused")
+	}
+	req := httptest.NewRequest("POST", "/v1/debug", strings.NewReader(`{"p":"hi"}`))
+	if s, _ := e.do(req); s != http.StatusUnauthorized {
+		t.Fatal("unsigned upload must be refused")
+	}
+	swapped := e.signedReq("POST", "/v1/debug", "hello", nonce())
+	swapped.Body = io.NopCloser(strings.NewReader(`{"p":"other"}`))
+	if s, _ := e.do(swapped); s != http.StatusUnauthorized {
+		t.Fatal("an upload changed after signing must be refused")
+	}
+	for i := 1; i < DebugUploadsHour; i++ {
+		if s, _ := post("line"); s != http.StatusOK {
+			t.Fatalf("upload %d: %d", i+1, s)
+		}
+	}
+	if s, _ := post("line"); s != http.StatusTooManyRequests {
+		t.Fatalf("upload %d must be rate limited, got %d", DebugUploadsHour+1, s)
+	}
+	if e.alerts.count() != before || e.car.Executed != nil {
+		t.Fatal("a debug upload must never email or make the car do anything")
+	}
+}

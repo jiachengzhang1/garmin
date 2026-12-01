@@ -11,7 +11,7 @@ WORKER_LOG := /aws/lambda/tesla-remote-worker
 ACCESS_LOG := /aws/apigateway/tesla-remote
 SINCE ?= 24h
 
-.PHONY: help check test local dns dns-check keypage admin logs logs-worker logs-errors logs-access audit security dashboard deploy
+.PHONY: help check test local dns dns-check keypage admin logs logs-worker logs-errors logs-access watch-log audit security dashboard deploy
 
 help:
 	@echo "Everyday"
@@ -26,6 +26,7 @@ help:
 	@echo "  make logs-worker     live tail of the worker (wake-ups, commands)"
 	@echo "  make logs-errors     table of warnings and errors from both"
 	@echo "  make logs-access     raw HTTPS access log (IPs, status codes)"
+	@echo "  make watch-log       the watch's Bluetooth debug log, as sent through the phone"
 	@echo "  make audit           table of every command and security event"
 	@echo "  make dashboard       open the CloudWatch dashboard in your browser"
 	@echo "Security"
@@ -85,6 +86,12 @@ logs-worker:
 logs-errors:
 	$(ROOT)/scripts/logs-query.sh "$(SINCE)" "$(API_LOG) $(WORKER_LOG)" \
 		'fields @timestamp, @log, level, msg, event, code, err | filter level in ["WARN", "ERROR"] or @message like /Task timed out|panic/ | sort @timestamp desc | limit 200'
+
+# The watch sends its Bluetooth debug log when the phone is connected
+# (instead of photographing Bluetooth key > Debug log).
+watch-log:
+	aws logs tail $(API_LOG) --since $(SINCE) --format short --filter-pattern '{ $$.event = "watch_debug" }' \
+		| sed 's/^[^ ]* //' | jq -r '"--- received " + .time, (.lines // [])[]'
 
 logs-access:
 	aws logs tail $(ACCESS_LOG) --since $(SINCE) --format short

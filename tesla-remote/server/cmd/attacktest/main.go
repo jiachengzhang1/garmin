@@ -267,6 +267,12 @@ func (t *tester) run(ctx context.Context, d *app.Deps) {
 	s, _ = t.send(ctx, "POST", "/v1/events", cmdBody("ev=unlock&at="+fmt.Sprint(now)), t.signed(now, nonce(), "POST", "/v1/events", ev))
 	t.check("Bluetooth report changed after signing refused", s == http.StatusUnauthorized, fmt.Sprint(s))
 
+	// Debug log uploads (POST /v1/debug) only write to the log; still signed.
+	s, _ = t.send(ctx, "POST", "/v1/debug", cmdBody("attack test line"), nil)
+	t.check("unsigned debug upload refused", s == http.StatusUnauthorized, fmt.Sprint(s))
+	s, _ = t.send(ctx, "POST", "/v1/debug", cmdBody("other"), t.signed(now, nonce(), "POST", "/v1/debug", "attack test line"))
+	t.check("debug upload changed after signing refused", s == http.StatusUnauthorized, fmt.Sprint(s))
+
 	// 7. Revoke works instantly. Pause first: the requests above can use up
 	// the edge throttle's burst, and a 429 there would hide the answer.
 	_ = d.Store.DeleteDevice(ctx, t.dev)

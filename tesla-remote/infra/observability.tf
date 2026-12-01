@@ -29,6 +29,12 @@ locals {
       | sort @timestamp desc
       | limit 100
     EOT
+    "6-watch-debug-log"            = <<-EOT
+      fields @timestamp, device, lines.0, lines.1, lines.2
+      | filter event = "watch_debug"
+      | sort @timestamp desc
+      | limit 50
+    EOT
     "5-paired-and-revoked-watches" = <<-EOT
       fields @timestamp, event, device, name
       | filter event = "device_paired"

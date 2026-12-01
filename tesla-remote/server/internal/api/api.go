@@ -6,6 +6,8 @@
 //	GET  /v1/jobs/{id}    signed → {"s":state,"e":code,"st":status}
 //	POST /v1/events       signed, body {"p":"ev=unlock&at=<unix>&st=ok|sent"}: the watch reports a
 //	                      Bluetooth lock/unlock it did without the phone (log + email)
+//	POST /v1/debug        signed, body {"p":"line\nline…"}: the watch's Bluetooth debug log,
+//	                      written to the API log as event "watch_debug" (log only, never acts)
 package api
 
 import (
@@ -159,6 +161,17 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		s.signed(w, r, body.P, func(w http.ResponseWriter, r *http.Request, dev *store.Device) {
 			s.event(w, r, dev, body.P)
+		})
+	case r.Method == http.MethodPost && r.URL.Path == "/v1/debug":
+		var body struct {
+			P string `json:"p"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.P) > MaxDebugBytes {
+			fail(w, http.StatusBadRequest, "bad_request")
+			return
+		}
+		s.signed(w, r, body.P, func(w http.ResponseWriter, r *http.Request, dev *store.Device) {
+			s.debug(w, r, dev, body.P)
 		})
 	case r.Method == http.MethodGet && jobPathRe.MatchString(r.URL.Path):
 		s.signed(w, r, "", s.job)
@@ -478,6 +491,50 @@ func (s *Server) event(w http.ResponseWriter, r *http.Request, dev *store.Device
 			dev.ID, when.Format("2006-01-02 15:04")))
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// Debug log uploads: limits per request and per hour.
+const (
+	MaxDebugBytes    = 1800 // fits the 2 KB body limit with JSON escaping
+	MaxDebugLines    = 60
+	MaxDebugLineLen  = 160
+	DebugUploadsHour = 30
+)
+
+// cleanDebug keeps printable ASCII only (no control characters, so a line
+// can't fake log structure or terminal escapes), cuts long lines and caps
+// the count. Empty lines are dropped.
+func cleanDebug(p string) []string {
+	var out []string
+	for _, line := range strings.Split(p, "\n") {
+		b := make([]byte, 0, len(line))
+		for i := 0; i < len(line) && len(b) < MaxDebugLineLen; i++ {
+			if c := line[i]; c >= 0x20 && c <= 0x7e {
+				b = append(b, c)
+			}
+		}
+		if len(b) > 0 {
+			out = append(out, string(b))
+		}
+		if len(out) == MaxDebugLines {
+			break
+		}
+	}
+	return out
+}
+
+// debug writes the watch's Bluetooth debug log (steps, sizes, timings,
+// error codes; the watch never logs keys or the VIN) to the API log, so you
+// can read it with `make watch-log` instead of photographing the watch.
+// It only logs: it never acts, and never emails.
+func (s *Server) debug(w http.ResponseWriter, r *http.Request, dev *store.Device, payload string) {
+	if s.overLimit(r.Context(), dev.ID, "debug", DebugUploadsHour) {
+		fail(w, http.StatusTooManyRequests, "rate_limited")
+		return
+	}
+	lines := cleanDebug(payload)
+	s.Log.Info("watch debug log", "event", "watch_debug", "device", dev.ID, "lines", lines)
+	writeJSON(w, http.StatusOK, map[string]int{"n": len(lines)})
 }
 
 func (s *Server) job(w http.ResponseWriter, r *http.Request, dev *store.Device) {

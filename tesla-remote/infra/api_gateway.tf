@@ -47,6 +47,7 @@ locals {
     commands  = "POST /v1/commands"
     jobs      = "GET /v1/jobs/{id}"
     events    = "POST /v1/events"
+    debug     = "POST /v1/debug" # watch's Bluetooth debug log (log only)
     publickey = "GET /.well-known/appspecific/com.tesla.3p.public-key.pem"
   }
 }

@@ -44,6 +44,7 @@ Every log line is JSON with an `event` field:
 | `auth_probe` | Anonymous internet noise (no signature, unknown id) | No (dashboard only) |
 | `rate_limited` | Too many commands in an hour | Yes |
 | `device_paired` | A watch was paired | Yes |
+| `watch_debug` | The watch's Bluetooth debug log, sent through the phone (`lines` = up to 60 lines). Read it with `make watch-log` (or saved query *6-watch-debug-log*). Steps, sizes, timings and codes only: never keys or the VIN | No |
 | `ble_action` | The watch locked/unlocked the car **over Bluetooth** (no phone); reported later, when the phone reconnected. `at` = when it happened; `status` = `ok` (car confirmed) or `sent` (sent, never confirmed) | Unlock: yes. Anything `sent`: yes ("check the car") |
 | `alert` | A copy of an email that was sent | (it is the email) |
 | `token_refreshed` / `token_refresh_failed` | Weekly Tesla login refresh | Only on failure |
