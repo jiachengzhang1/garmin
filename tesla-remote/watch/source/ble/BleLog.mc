@@ -16,13 +16,16 @@ module BleLog {
     }
 
     // st: "sent" (on its way, not confirmed) or "ok" (the car confirmed it).
-    function add(action as Symbol, st as String) as Void {
+    // Returns the entry's time, to mark that exact entry confirmed later.
+    function add(action as Symbol, st as String) as Number {
+        var at = Time.now().value();
         var list = entries();
-        list.add([Time.now().value(), action == :unlock ? "unlock" : "lock", st]);
+        list.add([at, action == :unlock ? "unlock" : "lock", st]);
         if (list.size() > MAX) {
             list = list.slice(list.size() - MAX, null);
         }
         Storage.setValue(KEY, list as Array<Storage.ValueType>);
+        return at;
     }
 
     // The oldest report as a signed-payload string, or null if none.
@@ -36,14 +39,25 @@ module BleLog {
         return "ev=" + (e[1] as String) + "&at=" + (e[0] as Number).toString() + "&st=" + st;
     }
 
-    // The car confirmed the last one sent.
-    function markLastOk() as Void {
+    // The car confirmed the entry logged at `at`. If that "sent" entry was
+    // already reported (phone came back mid-action), report the confirmation
+    // as a new entry with the same time.
+    function markOk(at as Number, action as Symbol) as Void {
+        var ev = action == :unlock ? "unlock" : "lock";
         var list = entries();
-        if (list.size() > 0) {
-            var e = list[list.size() - 1];
-            list[list.size() - 1] = [e[0], e[1], "ok"];
-            Storage.setValue(KEY, list as Array<Storage.ValueType>);
+        for (var i = list.size() - 1; i >= 0; i--) {
+            var e = list[i];
+            if (e[0] == at && ev.equals(e[1] as String)) {
+                list[i] = [at, ev, "ok"];
+                Storage.setValue(KEY, list as Array<Storage.ValueType>);
+                return;
+            }
         }
+        list.add([at, ev, "ok"]);
+        if (list.size() > MAX) {
+            list = list.slice(list.size() - MAX, null);
+        }
+        Storage.setValue(KEY, list as Array<Storage.ValueType>);
     }
 
     function dropFirst() as Void {

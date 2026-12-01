@@ -227,3 +227,26 @@ function bleLogKeepsLast20(logger as Logger) as Boolean {
     }
     return true;
 }
+
+(:test)
+function bleLogMarksTheRightEntry(logger as Logger) as Boolean {
+    Application.Storage.deleteValue(BleLog.KEY);
+    var old = BleLog.add(:unlock, "sent");          // an earlier unconfirmed unlock
+    var mine = old + 1;
+    BleLog.entries();
+    var list = BleLog.entries();
+    list.add([mine, "lock", "sent"]);              // this action, a second later
+    Application.Storage.setValue(BleLog.KEY, list as Array<Application.Storage.ValueType>);
+    BleLog.markOk(mine, :lock);
+    var e = BleLog.entries();
+    Test.assert("sent".equals((e[0] as Array)[2] as String));          // the earlier unlock stays unconfirmed
+    Test.assert("ok".equals((e[1] as Array)[2] as String));
+    // Already reported and dropped: the confirmation becomes its own entry.
+    BleLog.dropFirst();
+    BleLog.dropFirst();
+    BleLog.markOk(mine, :lock);
+    Test.assertEqual(BleLog.entries().size(), 1);
+    Test.assert((BleLog.nextPayload() as String).find("&st=ok") != null);
+    Application.Storage.deleteValue(BleLog.KEY);
+    return true;
+}

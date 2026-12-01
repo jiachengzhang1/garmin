@@ -197,6 +197,7 @@ class BleRunner {
     private var _action as Symbol;
     private var _view as ProgressView;
     private var _sent as Boolean = false;  // the command went out (it may have happened)
+    private var _logAt as Number = 0;      // its log entry's time (to mark that exact one confirmed)
     private var _key as BleKey or Null = null;
     private var _timer as Later or Null = null;
     private var _cancelled as Boolean = false;
@@ -222,7 +223,7 @@ class BleRunner {
             // The command is on its way: from now on the car may do it, whatever
             // happens next. Logged now, so even an unconfirmed unlock is reported.
             _sent = true;
-            BleLog.add(_action, "sent");
+            _logAt = BleLog.add(_action, "sent");
         }
         if (!_cancelled) {
             _view.setStep(step == :finding ? ProgressView.STEP_FINDING : ProgressView.STEP_TALKING, null);
@@ -236,9 +237,11 @@ class BleRunner {
         }
         if (ok) {
             Cache.setLocked(_action == :lock); // the car confirmed it (signed reply)
-            BleLog.markLastOk();               // reported to your server when the phone is back
-        } else if (_sent && !code.equals("rejected") && code.find("fault") != 0 && !code.equals("not_paired")) {
-            // Sent, but no signed answer: it may or may not have happened.
+            BleLog.markOk(_logAt, _action);    // reported to your server when the phone is back
+        } else if (_sent) {
+            // Sent, but no signed "done". Even an error reply can't be trusted
+            // here (a relay could pass the command on, then fake a refusal),
+            // so it may or may not have happened: say so.
             code = "unconfirmed";
         }
         if (!ok) {
