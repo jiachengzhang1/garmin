@@ -399,6 +399,7 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
 
     private var _view as HomeView;
     private var _lastStartMs as Number = -100000;
+    private var _pressWantsUnlock as Boolean = false; // what the button offered when you pressed it
 
     function initialize(view as HomeView) {
         BehaviorDelegate.initialize();
@@ -418,6 +419,7 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
         if (_view.hold.isHolding()) {
             return true; // key auto-repeat while held: keep the hold going
         }
+        _pressWantsUnlock = _view.wantsUnlock();
         if (!_view.canAct()) {
             return true; // greyed out; released → doPrimary buzzes
         }
@@ -443,7 +445,13 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
                 _view.showMessage(WatchUi.loadResource(Rez.Strings.HoldLonger) as String);
             }
         } else if (_view.hold.progress == 0.0 && (!needsHold() || !_view.canAct())) {
-            _view.doPrimary(); // Lock (or Unlock when hold is off); buzzes if no phone
+            if (_view.canAct() && _view.wantsUnlock() != _pressWantsUnlock) {
+                // The car's state changed while you pressed (e.g. a Bluetooth
+                // read came in): never do the opposite of what the button said.
+                _view.showMessage(WatchUi.loadResource(Rez.Strings.StateChanged) as String);
+            } else {
+                _view.doPrimary(); // Lock (or Unlock when hold is off); buzzes if no phone
+            }
         }
         _view.hold.progress = 0.0;
         return true;

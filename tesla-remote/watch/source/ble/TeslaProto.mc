@@ -158,6 +158,7 @@ class TeslaSession {
 
     // Checks the car's handshake reply. Returns null on success, else an error code string.
     function acceptSessionInfo(reply as ByteArray, kp as Cryptography.KeyPair, uuid as ByteArray) as String or Null {
+        notPaired = false;
         var msg = Pb.parse(reply);
         if (msg == null) {
             return "decode";
@@ -179,13 +180,14 @@ class TeslaSession {
             return "missing";
         }
         var info = Pb.parse(encodedInfo);
-        if (Pb.getNumber(info, 5) == 1) {
-            notPaired = true; // SESSION_INFO_STATUS_KEY_NOT_ON_WHITELIST
-            return "not_paired";
-        }
+        var saysNotPaired = Pb.getNumber(info, 5) == 1; // SESSION_INFO_STATUS_KEY_NOT_ON_WHITELIST
         var pub = Pb.getBytes(info, 2);
         if (pub == null) {
-            return "missing";
+            return saysNotPaired ? "not_paired_unverified" : "missing";
+        }
+        // Not your car? Stop before doing any key math with its key.
+        if (pinnedCar != null && !Bytes.equal(pinnedCar as ByteArray, pub)) {
+            return "wrong_car";
         }
         var k = TeslaKey.sessionKey(kp, pub);
         if (k == null) {
@@ -200,10 +202,12 @@ class TeslaSession {
             .finish();
         meta.addAll(encodedInfo);
         if (!Bytes.equal(TeslaProto.hmac(infoKey, meta), tag)) {
-            return "bad_signature";
+            // An unsigned "not paired" may only inform, never reset your setup.
+            return saysNotPaired ? "not_paired_unverified" : "bad_signature";
         }
-        if (pinnedCar != null && !Bytes.equal(pinnedCar as ByteArray, pub)) {
-            return "wrong_car";
+        if (saysNotPaired) {
+            notPaired = true; // the car signed it: this key really isn't on its list
+            return "not_paired";
         }
         key = k;
         carPublic = pub;
@@ -258,6 +262,11 @@ class TeslaSession {
 
     // Reads the car's reply to a command. Returns null if it worked, else an
     // error code ("fault5", "rejected", "bad_signature", ...).
+    // Reads the car's reply to a command. Returns null ONLY when the car
+    // provably did it: the reply is encrypted with this session's key, bound to
+    // our request, and says OK. Anything unsigned can only ever mean "failed" or
+    // "unconfirmed": a nearby relay could fake it, so it must never show "Done".
+    // Error codes: "faultN", "rejected", "unconfirmed", "wait", "bad_signature", ...
     function checkReply(reply as ByteArray) as String or Null {
         var msg = Pb.parse(reply);
         if (msg == null) {
@@ -268,44 +277,50 @@ class TeslaSession {
         if (fault != 0) {
             return "fault" + fault.toString();
         }
-        var payload = Pb.getBytes(msg, 10);
-        if (payload == null) {
-            return Pb.getNumber(status, 1) == 0 ? null : "rejected";
-        }
-        var plain = payload;
         var sigData = Pb.parse(Pb.getBytes(msg, 13) != null ? Pb.getBytes(msg, 13) as ByteArray : []b);
         var respSig = Pb.getBytes(sigData, 9);
-        if (respSig != null) {
-            // Encrypted reply: check it's really from the car and matches our request.
-            var r = Pb.parse(respSig);
-            var nonce = Pb.getBytes(r, 1);
-            var tag = Pb.getBytes(r, 3);
-            if (nonce == null || tag == null) {
-                return "missing";
-            }
-            var reqHash = [TeslaProto.SIG_AES_GCM_PERSONALIZED]b;
-            reqHash.addAll(lastRequestTag);
-            var meta = new TeslaProto.Meta()
-                .add(TeslaProto.TAG_SIGNATURE_TYPE, [TeslaProto.SIG_AES_GCM_RESPONSE]b)
-                .add(TeslaProto.TAG_DOMAIN, [TeslaProto.DOMAIN_VCSEC]b)
-                .add(TeslaProto.TAG_PERSONALIZATION, vin)
-                .addU32(TeslaProto.TAG_COUNTER, Pb.getNumber(r, 2))
-                .addU32(TeslaProto.TAG_FLAGS, Pb.getNumber(msg, 52))
-                .add(TeslaProto.TAG_REQUEST_HASH, reqHash)
-                .addU32(TeslaProto.TAG_FAULT, fault)
-                .finish();
-            var opened = new AesGcm(key).open(nonce, payload, TeslaProto.sha256(meta), tag);
-            if (opened == null) {
-                return "bad_signature";
-            }
-            plain = opened;
+        if (respSig == null) {
+            // Unsigned. We asked for an encrypted reply (FLAG_ENCRYPT_RESPONSE),
+            // so this can't confirm anything.
+            return Pb.getNumber(status, 1) != 0 ? "rejected" : "unconfirmed";
         }
-        // FromVCSECMessage.commandStatus(4).operationStatus(1): 0 OK, 1 WAIT, 2 ERROR
-        var from = Pb.parse(plain);
-        var cmdStatus = Pb.getBytes(from, 4);
+        // An empty encrypted payload is left out of the message entirely.
+        var payload = Pb.getBytes(msg, 10);
+        if (payload == null) {
+            payload = []b;
+        }
+        var r = Pb.parse(respSig);
+        var nonce = Pb.getBytes(r, 1);
+        var tag = Pb.getBytes(r, 3);
+        if (nonce == null || tag == null) {
+            return "missing";
+        }
+        var reqHash = [TeslaProto.SIG_AES_GCM_PERSONALIZED]b;
+        reqHash.addAll(lastRequestTag);
+        var meta = new TeslaProto.Meta()
+            .add(TeslaProto.TAG_SIGNATURE_TYPE, [TeslaProto.SIG_AES_GCM_RESPONSE]b)
+            .add(TeslaProto.TAG_DOMAIN, [TeslaProto.DOMAIN_VCSEC]b)
+            .add(TeslaProto.TAG_PERSONALIZATION, vin)
+            .addU32(TeslaProto.TAG_COUNTER, Pb.getNumber(r, 2))
+            .addU32(TeslaProto.TAG_FLAGS, Pb.getNumber(msg, 52))
+            .add(TeslaProto.TAG_REQUEST_HASH, reqHash)
+            .addU32(TeslaProto.TAG_FAULT, fault)
+            .finish();
+        var plain = new AesGcm(key).open(nonce, payload as ByteArray, TeslaProto.sha256(meta), tag);
+        if (plain == null) {
+            return "bad_signature";
+        }
+        // FromVCSECMessage.commandStatus(4).operationStatus(1): 0 OK, 1 WAIT, 2 ERROR.
+        // (An empty authenticated reply means OK, as in Tesla's library.)
+        var cmdStatus = Pb.getBytes(Pb.parse(plain), 4);
         if (cmdStatus != null) {
             var op = Pb.getNumber(Pb.parse(cmdStatus), 1);
-            return op == 2 ? "rejected" : null;
+            if (op == 2) {
+                return "rejected";
+            }
+            if (op == 1) {
+                return "wait"; // car busy: not done yet, so not "Done"
+            }
         }
         return null;
     }

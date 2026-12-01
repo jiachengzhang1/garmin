@@ -44,6 +44,11 @@ module BleUi {
     // What to do about a Bluetooth error.
     function hint(code as String) as String {
         var id = Rez.Strings.HintBtLink;
+        if (code.equals("unconfirmed") || code.equals("wait")) {
+            return str(Rez.Strings.HintBtUnconfirmed);
+        } else if (code.equals("no_pin")) {
+            return str(Rez.Strings.HintBtNotPaired);
+        }
         if (code.equals("not_found")) {
             id = Rez.Strings.HintBtNotFound;
         } else if (code.equals("not_paired")) {
@@ -66,7 +71,11 @@ module BleUi {
     // Plain-words message for a Bluetooth error code.
     function error(code as String) as String {
         var id = Rez.Strings.BtErrLink;
-        if (code.equals("not_found")) {
+        if (code.equals("unconfirmed") || code.equals("wait")) {
+            id = Rez.Strings.BtErrUnconfirmed;
+        } else if (code.equals("no_pin")) {
+            id = Rez.Strings.BtErrNoPin;
+        } else if (code.equals("not_found")) {
             id = Rez.Strings.BtErrNotFound;
         } else if (code.equals("not_paired")) {
             id = Rez.Strings.BtErrNotPaired;
@@ -187,6 +196,7 @@ class BleRunner {
 
     private var _action as Symbol;
     private var _view as ProgressView;
+    private var _sent as Boolean = false;  // the command went out (it may have happened)
     private var _key as BleKey or Null = null;
     private var _timer as Later or Null = null;
     private var _cancelled as Boolean = false;
@@ -208,6 +218,12 @@ class BleRunner {
     }
 
     function onStep(step as Symbol) as Void {
+        if (step == :sent) {
+            // The command is on its way: from now on the car may do it, whatever
+            // happens next. Logged now, so even an unconfirmed unlock is reported.
+            _sent = true;
+            BleLog.add(_action, "sent");
+        }
         if (!_cancelled) {
             _view.setStep(step == :finding ? ProgressView.STEP_FINDING : ProgressView.STEP_TALKING, null);
         }
@@ -219,9 +235,13 @@ class BleRunner {
             return;
         }
         if (ok) {
-            Cache.setLocked(_action == :lock); // the car confirmed it
-            BleLog.add(_action);               // reported to your server when the phone is back
-        } else {
+            Cache.setLocked(_action == :lock); // the car confirmed it (signed reply)
+            BleLog.markLastOk();               // reported to your server when the phone is back
+        } else if (_sent && !code.equals("rejected") && code.find("fault") != 0 && !code.equals("not_paired")) {
+            // Sent, but no signed answer: it may or may not have happened.
+            code = "unconfirmed";
+        }
+        if (!ok) {
             _view.setFailure(BleUi.hint(code), false);
         }
         _view.setStep(ok ? ProgressView.STEP_DONE : ProgressView.STEP_FAILED, ok ? null : BleUi.error(code));

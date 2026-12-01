@@ -2,6 +2,18 @@
 
 Version numbers follow MAJOR.MINOR.PATCH.
 
+## 0.7.0 — 2026-12-01 (not yet deployed)
+Security review fixes (see SECURITY.md → Review results):
+- **Bluetooth: only the car's signed reply counts as "Done".** A relay between watch and car could
+  otherwise fake "Locked ✓" while the car stayed unlocked. Unsigned replies now mean "failed" or
+  "Not confirmed by car · Check the car before you leave."; a busy (WAIT) reply isn't "Done" either.
+- Car key pinned only by the setup/check step (in the car); lock/unlock refused without it; a
+  different car key is refused before any key math; an unsigned "not paired" no longer resets setup.
+- A lock/unlock sent but never confirmed is reported (`st=sent`) and emailed ("check the car").
+- A press queued behind a failed Bluetooth state read is dropped instead of firing late; a press
+  never does the opposite of what the button showed; Bluetooth state labelled "unverified".
+- `admin check-keypage`: run right before approving a key in the Tesla app.
+
 ## 0.6.2 — 2026-11-30 (deployed)
 - **First deploy** to AWS (us-east-2): `https://car.<domain>` is live with an Amazon
   certificate; the public key page serves only the public key; unlock is still off.

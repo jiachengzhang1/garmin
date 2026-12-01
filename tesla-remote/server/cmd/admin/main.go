@@ -47,6 +47,8 @@ Setup (run once, in this order):
   keygen                     make the car key pair (private-key.pem, public-key.pem)
   put-secrets                store the Tesla client secret + private key in AWS (encrypted)
   register                   tell Tesla about your domain (needs public key live on the domain)
+  check-keypage              check the key page serves exactly your car key's public half
+                             (run it right before approving the key in the Tesla app)
   login                      sign in to Tesla in your browser; stores the login (encrypted)
 
 Everyday:
@@ -87,6 +89,13 @@ func run(ctx context.Context, d *app.Deps, cmd string, args []string) error {
 	switch cmd {
 	case "put-secrets":
 		return putSecrets(ctx, d, args)
+	case "check-keypage":
+		url, err := checkKeyPage(ctx, d)
+		if err != nil {
+			return err
+		}
+		fmt.Println("OK:", url, "serves exactly the public half of the car key stored in AWS.")
+		return nil
 	case "register":
 		return register(ctx, d)
 	case "login":
@@ -206,28 +215,39 @@ func sameKey(servedPEM, privPEM []byte) error {
 	return nil
 }
 
-func register(ctx context.Context, d *app.Deps) error {
+// checkKeyPage fetches the key page and checks it serves exactly the public
+// half of the car key stored in AWS (the page lives outside AWS).
+func checkKeyPage(ctx context.Context, d *app.Deps) (string, error) {
 	if d.Config.Domain == "" {
-		return errors.New("TESLA_KEY_DOMAIN / APP_DOMAIN not set")
+		return "", errors.New("TESLA_KEY_DOMAIN / APP_DOMAIN not set")
 	}
 	keyURL := "https://" + d.Config.Domain + "/.well-known/appspecific/com.tesla.3p.public-key.pem"
 	res, err := http.Get(keyURL) //nolint:gosec,noctx // fixed URL built from our own config
 	if err != nil {
-		return fmt.Errorf("public key not reachable at %s: %w", keyURL, err)
+		return keyURL, fmt.Errorf("public key not reachable at %s: %w", keyURL, err)
 	}
 	served, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
 	_ = res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("public key not live at %s (HTTP %d); publish the key page first (docs/SETUP.md step 2b)", keyURL, res.StatusCode)
+		return keyURL, fmt.Errorf("public key not live at %s (HTTP %d); publish the key page first (docs/SETUP.md step 2b)", keyURL, res.StatusCode)
+	}
+	s, err := d.LoadSecrets(ctx)
+	if err != nil {
+		return keyURL, err
+	}
+	if err := sameKey(served, []byte(s.PrivateKeyPEM)); err != nil {
+		return keyURL, fmt.Errorf("key page %s: %w", keyURL, err)
+	}
+	return keyURL, nil
+}
+
+func register(ctx context.Context, d *app.Deps) error {
+	if _, err := checkKeyPage(ctx, d); err != nil {
+		return err
 	}
 	s, err := d.LoadSecrets(ctx)
 	if err != nil {
 		return err
-	}
-	// The key page is outside AWS: before telling Tesla to trust it, make sure
-	// it serves exactly the public half of the car key stored in AWS.
-	if err := sameKey(served, []byte(s.PrivateKeyPEM)); err != nil {
-		return fmt.Errorf("key page %s: %w", keyURL, err)
 	}
 	oc := &tesla.OAuthClient{ClientID: d.Config.ClientID, ClientSecret: s.ClientSecret, Audience: d.Config.FleetBaseURL}
 	tok, err := oc.PartnerToken(ctx)
@@ -247,7 +267,7 @@ func register(ctx context.Context, d *app.Deps) error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("register failed: HTTP %d %s", resp.StatusCode, out)
 	}
-	fmt.Printf("Registered %s with Tesla.\nNext: on your phone, open https://tesla.com/_ak/%s and approve the key in the Tesla app (be near the car).\n", d.Config.Domain, d.Config.Domain)
+	fmt.Printf("Registered %s with Tesla.\nNext: run `admin check-keypage`, then on your phone open https://tesla.com/_ak/%s and approve the key in the Tesla app (be near the car).\n", d.Config.Domain, d.Config.Domain)
 	return nil
 }
 

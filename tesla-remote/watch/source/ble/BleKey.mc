@@ -16,7 +16,9 @@ module BleKeyStore {
     // True once the car has confirmed it knows this watch's key.
     function ready() as Boolean {
         var v = Storage.getValue("bleReady");
-        return (v instanceof Boolean) && v && TeslaKey.exists();
+        // Also needs the car's key pinned by the setup check: without it the
+        // watch couldn't tell your car from a look-alike.
+        return (v instanceof Boolean) && v && TeslaKey.exists() && carPin() != null;
     }
 
     function setReady(on as Boolean) as Void {
@@ -222,32 +224,44 @@ class BleKey {
         if (_phase == :handshake) {
             var err = _session.acceptSessionInfo(message, _kp as Cryptography.KeyPair, _uuid);
             if (err != null) {
-                if (_session.notPaired || "fault3".equals(err) || "fault4".equals(err)) {
-                    BleKeyStore.setReady(false); // unknown / inactive key
+                if (_session.notPaired) {
+                    BleKeyStore.setReady(false); // the car signed it: key not on its list
                     err = "not_paired";
+                } else if ("not_paired_unverified".equals(err)) {
+                    err = "not_paired"; // tell you, but an unsigned claim changes nothing
                 }
                 finish(false, err as String);
                 return;
             }
-            if (BleKeyStore.carPin() == null) {
-                BleKeyStore.setCarPin(_session.carPublic); // first good handshake (setup, in the car)
-            }
             if (_action == :check) {
+                // Only the setup/check step (you, in the car) may learn the car's key.
+                if (BleKeyStore.carPin() == null) {
+                    BleKeyStore.setCarPin(_session.carPublic);
+                }
                 BleKeyStore.setReady(true);
                 finish(true, "paired");
+                return;
+            }
+            if (BleKeyStore.carPin() == null) {
+                finish(false, "no_pin"); // never lock/unlock an unverified car
                 return;
             }
             var rke = _action == :unlock ? TeslaProto.RKE_UNLOCK : TeslaProto.RKE_LOCK;
             _uuid = Bytes.random(16);
             _phase = :command;
             startTimer(REPLY_MS);
+            if (_onStep != null) {
+                (_onStep as BleStep).invoke(:sent); // from here on it may happen: log it
+            }
             _link.send(_session.command(TeslaProto.rkePlain(rke), _pub, _routing, _uuid,
                 Bytes.random(12), _session.carNow() + COMMAND_TTL_S));
         } else if (_phase == :command) {
             var err = _session.checkReply(message);
+            if ("unconfirmed".equals(err)) {
+                return; // unsigned: ignore it and wait for the car's signed reply (or time out)
+            }
             if ("fault3".equals(err) || "fault4".equals(err)) {
-                BleKeyStore.setReady(false);
-                err = "not_paired";
+                err = "not_paired"; // (unsigned, so not a reason to reset setup)
             }
             finish(err == null, err == null ? "ok" : err as String);
         }
@@ -277,6 +291,7 @@ class BleKey {
         }
         stopTimer();
         var done = _onDone as BleDone;
+        var finished = _action as Symbol;
         _action = null;
         _phase = :none;
         _onStep = null;
@@ -293,7 +308,13 @@ class BleKey {
         done.invoke(ok, code);
         if (next != null) {
             var n = next as Array;
-            run(n[0] as Symbol, n[1] as BleStep, n[2] as BleDone, n[3] as Number);
+            if (finished == :status && !ok) {
+                // The press waited behind a failed state read: don't fire it
+                // late (after reconnecting); report and let you press again.
+                (n[2] as BleDone).invoke(false, code);
+            } else {
+                run(n[0] as Symbol, n[1] as BleStep, n[2] as BleDone, n[3] as Number);
+            }
         }
     }
 

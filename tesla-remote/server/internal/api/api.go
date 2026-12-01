@@ -4,7 +4,7 @@
 //	GET  /v1/status       signed → features + last known status (never wakes the car) + VIN
 //	POST /v1/commands     signed, body {"p":"cmd=lock"} → 202 {"job":"…"}
 //	GET  /v1/jobs/{id}    signed → {"s":state,"e":code,"st":status}
-//	POST /v1/events       signed, body {"p":"ev=unlock&at=<unix>"}: the watch reports a
+//	POST /v1/events       signed, body {"p":"ev=unlock&at=<unix>&st=ok|sent"}: the watch reports a
 //	                      Bluetooth lock/unlock it did without the phone (log + email)
 package api
 
@@ -441,7 +441,11 @@ func (s *Server) event(w http.ResponseWriter, r *http.Request, dev *store.Device
 	}
 	ev := vals.Get("ev")
 	at, err := strconv.ParseInt(vals.Get("at"), 10, 64)
-	if !bleEvents[ev] || err != nil {
+	st := vals.Get("st") // "ok": the car confirmed it; "sent": sent, never confirmed
+	if st == "" {
+		st = "ok" // older watch builds
+	}
+	if !bleEvents[ev] || err != nil || (st != "ok" && st != "sent") {
 		fail(w, http.StatusBadRequest, "bad_event")
 		return
 	}
@@ -456,11 +460,20 @@ func (s *Server) event(w http.ResponseWriter, r *http.Request, dev *store.Device
 		return
 	}
 	s.Log.Info("bluetooth action reported", "event", "ble_action", "device", dev.ID, "cmd", ev,
-		"at", when.Format(time.RFC3339))
-	if ev == "unlock" {
+		"status", st, "at", when.Format(time.RFC3339))
+	switch {
+	case ev == "unlock" && st == "ok":
 		_ = s.Notifier.Notify(ctx, "car unlocked by watch (Bluetooth)", fmt.Sprintf(
 			"Watch %s unlocked your car directly over Bluetooth at %s UTC (reported when it reconnected to the phone). "+
 				"If this wasn't you, delete the watch's key in the car: Controls > Locks.", dev.ID, when.Format("2006-01-02 15:04")))
+	case ev == "unlock":
+		_ = s.Notifier.Notify(ctx, "car MAY have been unlocked by watch (Bluetooth)", fmt.Sprintf(
+			"Watch %s sent an unlock over Bluetooth at %s UTC, but the car never confirmed it. Check the car in the Tesla app. "+
+				"If this wasn't you, delete the watch's key in the car: Controls > Locks.", dev.ID, when.Format("2006-01-02 15:04")))
+	case st == "sent":
+		_ = s.Notifier.Notify(ctx, "car lock NOT confirmed (Bluetooth)", fmt.Sprintf(
+			"Watch %s sent a lock over Bluetooth at %s UTC, but the car never confirmed it. Check the car is locked (Tesla app).",
+			dev.ID, when.Format("2006-01-02 15:04")))
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

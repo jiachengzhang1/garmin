@@ -32,8 +32,8 @@ function pretendCarFullFlow(logger as Logger) as Boolean {
     var kp = new Cryptography.KeyPair({ :algorithm => Cryptography.KEY_PAIR_ELLIPTIC_CURVE_SECP256R1 });
     var s = new TeslaSession(BleVectors.VIN);
 
-    // Unknown key: the car says so.
-    Test.assert("not_paired".equals(PCT.handshake(car, s, kp, Bytes.random(16))));
+    // Unknown key: the car says so (unsigned, so it only informs; see BleKey).
+    Test.assert("not_paired_unverified".equals(PCT.handshake(car, s, kp, Bytes.random(16))));
 
     // Add the key (the pretend car skips the key card tap), then it works.
     Test.assert(car.handle(TeslaProto.addKeyRequest(TeslaKey.publicRaw(kp))) == null);
@@ -88,5 +88,38 @@ function pinnedCarRefusesLookAlike(logger as Logger) as Boolean {
     var s3 = new TeslaSession(BleVectors.VIN);
     s3.pinnedCar = pinned;
     Test.assert(PCT.handshake(mine, s3, kp, Bytes.random(16)) == null);
+    return true;
+}
+
+// Review finding M1: a relay between watch and car drops the Lock command and
+// answers itself. Only the car's signed, encrypted reply may count as "done".
+(:test)
+function forgedRepliesNeverCountAsDone(logger as Logger) as Boolean {
+    var car = PCT.freshPretendCar();
+    var kp = new Cryptography.KeyPair({ :algorithm => Cryptography.KEY_PAIR_ELLIPTIC_CURVE_SECP256R1 });
+    car.handle(TeslaProto.addKeyRequest(TeslaKey.publicRaw(kp)));
+    var s = new TeslaSession(BleVectors.VIN);
+    Test.assert(PCT.handshake(car, s, kp, Bytes.random(16)) == null);
+    var uuid = Bytes.random(16);
+    s.command(TeslaProto.rkePlain(TeslaProto.RKE_LOCK), TeslaKey.publicRaw(kp), Bytes.random(16), uuid,
+        Bytes.random(12), s.carNow() + 15); // sent... and "lost" by the relay
+
+    // 1. Bare reply with only our request id (copied from our own message).
+    var bare = new PbWriter().bytes(50, uuid).buf;
+    Test.assert("unconfirmed".equals(s.checkReply(bare)));
+
+    // 2. A plaintext "commandStatus OK" with no car signature.
+    var okPlain = new PbWriter().message(4, new PbWriter().uint32(1, 0)).buf;
+    var fake = new PbWriter().bytes(50, uuid).bytes(10, okPlain).buf;
+    Test.assert("unconfirmed".equals(s.checkReply(fake)));
+
+    // 3. A forged "signed" reply with a made-up tag.
+    var sig = new PbWriter().message(9, new PbWriter().bytes(1, Bytes.random(12)).uint32(2, 99).bytes(3, Bytes.random(16)));
+    var forged = new PbWriter().bytes(50, uuid).bytes(10, Bytes.random(8)).message(13, sig).buf;
+    Test.assert("bad_signature".equals(s.checkReply(forged)));
+
+    // An unsigned error may still stop us (it can only ever mean "failed").
+    var err = new PbWriter().bytes(50, uuid).message(12, new PbWriter().uint32(2, 6)).buf;
+    Test.assert("fault6".equals(s.checkReply(err)));
     return true;
 }

@@ -15,9 +15,10 @@ module BleLog {
         return (v instanceof Array) ? v as Array<Array> : [] as Array<Array>;
     }
 
-    function add(action as Symbol) as Void {
+    // st: "sent" (on its way, not confirmed) or "ok" (the car confirmed it).
+    function add(action as Symbol, st as String) as Void {
         var list = entries();
-        list.add([Time.now().value(), action == :unlock ? "unlock" : "lock"]);
+        list.add([Time.now().value(), action == :unlock ? "unlock" : "lock", st]);
         if (list.size() > MAX) {
             list = list.slice(list.size() - MAX, null);
         }
@@ -31,7 +32,18 @@ module BleLog {
             return null;
         }
         var e = list[0];
-        return "ev=" + (e[1] as String) + "&at=" + (e[0] as Number).toString();
+        var st = (e.size() > 2 && e[2] instanceof String) ? e[2] as String : "ok";
+        return "ev=" + (e[1] as String) + "&at=" + (e[0] as Number).toString() + "&st=" + st;
+    }
+
+    // The car confirmed the last one sent.
+    function markLastOk() as Void {
+        var list = entries();
+        if (list.size() > 0) {
+            var e = list[list.size() - 1];
+            list[list.size() - 1] = [e[0], e[1], "ok"];
+            Storage.setValue(KEY, list as Array<Storage.ValueType>);
+        }
     }
 
     function dropFirst() as Void {

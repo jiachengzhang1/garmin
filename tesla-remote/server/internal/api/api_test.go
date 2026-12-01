@@ -400,12 +400,20 @@ func TestBluetoothEventReports(t *testing.T) {
 	if s, _ := post("ev=lock&at=" + at(-time.Minute)); s != http.StatusOK || e.alerts.count() != before+1 {
 		t.Fatal("a Bluetooth lock is logged, not emailed")
 	}
+	// Sent but never confirmed by the car: you hear about it.
+	if s, _ := post("ev=unlock&at=" + at(-time.Minute) + "&st=sent"); s != http.StatusOK || e.alerts.count() != before+2 {
+		t.Fatal("an unconfirmed Bluetooth unlock must email you")
+	}
+	if s, _ := post("ev=lock&at=" + at(-time.Minute) + "&st=sent"); s != http.StatusOK || e.alerts.count() != before+3 {
+		t.Fatal("an unconfirmed Bluetooth lock must email you")
+	}
 
 	for name, p := range map[string]string{
 		"not on allow-list": "ev=honk&at=" + at(0),
 		"in the future":     "ev=unlock&at=" + at(time.Hour),
 		"too old":           "ev=unlock&at=" + at(-15*24*time.Hour),
 		"no time":           "ev=unlock",
+		"unknown status":    "ev=unlock&at=" + at(0) + "&st=maybe",
 	} {
 		if s, _ := post(p); s != http.StatusBadRequest {
 			t.Errorf("%s: want 400, got %d", name, s)

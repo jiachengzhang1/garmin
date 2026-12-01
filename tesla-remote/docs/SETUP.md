@@ -179,6 +179,7 @@ rm server/private-key.pem
 
 ```bash
 make admin ARGS=register     # tells Tesla about your key page (key.<your domain> or key_domain)
+make admin ARGS=check-keypage  # right before approving: the page must serve exactly your key
 ```
 
 On your **phone**, open the `https://tesla.com/_ak/…` link that `register` prints. The Tesla app asks you to approve the key. Do it **near the car**. The key then shows in the car under *Controls → Locks* (named after your key page's address).

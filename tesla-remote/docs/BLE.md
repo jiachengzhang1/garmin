@@ -37,7 +37,7 @@ Then, strongly recommended: **turn on PIN to Drive** (car: *Controls → Safety 
 What happens when you open the app without the phone:
 1. The watch asks the car over Bluetooth "locked or not?" (read only; it never wakes the car or unlocks). The line above the button shows `Checking car over BT…`, then `Lock state from car (BT)`.
 2. The big button now offers the right action, and the connection stays up for 30 s, so your press acts at once.
-3. After ✅ and a buzz, the app **closes itself** (you're about to drive or run).
+3. After ✅ and a buzz, the app **closes itself** (you're about to drive or run). ✅ only appears when the car's **signed** reply says it's done. If the reply is lost, you see **"Not confirmed by car · Check the car before you leave."**, and your server emails you once the phone is back.
 
 | Situation | What to do |
 |---|---|

@@ -213,7 +213,7 @@ function bleLogKeepsLast20(logger as Logger) as Boolean {
     Application.Storage.deleteValue(BleLog.KEY);
     Test.assert(BleLog.nextPayload() == null);
     for (var i = 0; i < 25; i++) {
-        BleLog.add(i % 2 == 0 ? :unlock : :lock);
+        BleLog.add(i % 2 == 0 ? :unlock : :lock, "ok");
     }
     Test.assertEqual(BleLog.entries().size(), 20);
     var p = BleLog.nextPayload() as String;

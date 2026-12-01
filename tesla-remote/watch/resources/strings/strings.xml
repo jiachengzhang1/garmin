@@ -10,6 +10,7 @@
     <string id="PressToLock">Lock</string>
     <string id="KeepHolding">Keep holding…</string>
     <string id="HoldLonger">Hold a bit longer</string>
+    <string id="StateChanged">Car state changed. Press again.</string>
     <string id="UpdatedAgo" scope="glance">$1$ ago</string>
     <string id="JustNow" scope="glance">Just now</string>
     <string id="NoData" scope="glance">No status yet</string>
@@ -127,6 +128,9 @@
     <string id="BtErrNoVin">Open the app once with your phone nearby.</string>
     <string id="BtErrCheck">Car reply failed check</string>
     <string id="BtErrLink">Bluetooth problem</string>
+    <string id="BtErrUnconfirmed">Not confirmed by car</string>
+    <string id="HintBtUnconfirmed">Check the car before you leave.</string>
+    <string id="BtErrNoPin">Set up the key again</string>
     <string id="BtErrWrongCar">Not your car</string>
     <string id="HintBtWrongCar">Key changed? Set up again in the car.</string>
     <string id="HintBtNotFound">Get within a few metres, retry.</string>
@@ -164,7 +168,7 @@
     <string id="BtNotReadyLine">Bluetooth key not set up</string>
     <string id="PhoneBack">Phone connected</string>
     <string id="BtStateChecking">Checking car over BT…</string>
-    <string id="BtStateLive">Lock state from car (BT)</string>
+    <string id="BtStateLive">Lock state via BT (unverified)</string>
     <string id="BtStateAway">Car not in BT range</string>
     <string id="NeedsPhone">Needs phone</string>
     <string id="NeedsPhoneTitle">Needs your phone</string>
