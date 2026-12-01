@@ -93,6 +93,7 @@ class BleScanView extends WatchUi.View {
             (gBle as BleKey).cancel(); // one Bluetooth user at a time
         }
         BleDebug.mark("scan test");
+        TeslaBle.dropLeftovers();
         var p = new BleScanProbe(TeslaProto.localName(vin as String));
         _probe = p;
         BluetoothLowEnergy.setDelegate(p);

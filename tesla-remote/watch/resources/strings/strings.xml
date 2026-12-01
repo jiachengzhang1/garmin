@@ -170,7 +170,7 @@
     <string id="BtNotReadyLine">Bluetooth key not set up</string>
     <string id="PhoneBack">Phone connected</string>
     <string id="BtStateChecking">Checking car over BT…</string>
-    <string id="BtStateLive">Lock state via BT (unverified)</string>
+    <string id="BtStateLive">Your car, via BT</string>
     <string id="BtStateAway">Car not in BT range</string>
     <string id="NeedsPhone">Needs phone</string>
     <string id="NeedsPhoneTitle">Needs your phone</string>

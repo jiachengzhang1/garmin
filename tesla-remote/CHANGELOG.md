@@ -14,6 +14,11 @@ started connecting, then cancelled itself.
   the watch asks.") instead of a generic Bluetooth error. The finding screen says "Watch asks?
   Choose Continue".
 - Finding + connecting may take up to 35 s (was 20 s), to leave time for the prompt.
+- Devices left paired by an earlier attempt are dropped before each scan. In the log a cancelled
+  attempt held a connection slot (5 → 4) and hid the car from every later scan.
+- **Neighbour's Tesla:** the lock-state read on the home screen now does the signed handshake first,
+  so it only shows a state from **your** car (it used to read whichever Tesla answered). A car that
+  doesn't answer the handshake is skipped for the next one, like a car with the wrong key.
 
 ## 0.7.1 — 2026-12-01 (watch only)
 First try at the real car: **"Car not found"**. Garmin watches scan passively and never see the

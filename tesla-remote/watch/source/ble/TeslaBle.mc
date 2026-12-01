@@ -18,7 +18,7 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
     const CHUNK = 20;          // bytes per write (default BLE MTU 23 minus 3)
     const GATHER_MS = 1500;    // after the first beacon, listen this long for others
     const MAX_CARS = 4;        // beacons remembered per scan
-    const NEAR_RSSI = -70;     // setup: inside the car is about -45; a car next door is -85 or weaker
+    const NEAR_RSSI = -60;     // setup: inside the car it measured -44..-49; a car next door -85..-94
 
     private static var _profileReady as Boolean = false;
 
@@ -79,6 +79,7 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
         _summaryAt = System.getTimer();
         BleDebug.add("scan for " + localName.substring(0, 5) + "…" + (nearOnly ? " near only," : "") + " profile " + (_profileReady ? "ready" : "registering")
             + ", free conns " + BluetoothLowEnergy.getAvailableConnectionCount().toString());
+        dropLeftovers();
         BluetoothLowEnergy.setDelegate(self);
         if (_profileReady) {
             BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_SCANNING);
@@ -91,6 +92,22 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
                 { :uuid => _fromCar, :descriptors => [BluetoothLowEnergy.cccdUuid()] }
             ]
         });
+    }
+
+    // A device still paired from an earlier attempt (e.g. one cancelled while
+    // the watch's "Continue" prompt was up) holds a connection slot and is no
+    // longer reported by scans: seen at the car (free conns 5 -> 4, and the
+    // -44 dBm car vanished from later scans). Unpair everything this app holds.
+    static function dropLeftovers() as Void {
+        var it = BluetoothLowEnergy.getPairedDevices();
+        var n = 0;
+        for (var d = it.next(); d != null; d = it.next()) {
+            BluetoothLowEnergy.unpairDevice(d as BluetoothLowEnergy.Device);
+            n++;
+        }
+        if (n > 0) {
+            BleDebug.add("dropped " + n.toString() + " leftover paired device(s)");
+        }
     }
 
     function onProfileRegister(uuid as BluetoothLowEnergy.Uuid, status as BluetoothLowEnergy.Status) as Void {

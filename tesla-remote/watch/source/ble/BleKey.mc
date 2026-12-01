@@ -125,8 +125,10 @@ class BleKey {
         _onStep = onStep;
         _onDone = onDone;
         _keepMs = keepMs;
-        if (action != :status && _kp == null) {
-            _kp = TeslaKey.loadOrCreate(); // makes the key on first setup
+        // The key is made on first setup; a :status read uses it too (for the
+        // handshake that proves which car answered) but never creates it.
+        if (_kp == null && (action != :status || TeslaKey.exists())) {
+            _kp = TeslaKey.loadOrCreate();
             _pub = TeslaKey.publicRaw(_kp as Cryptography.KeyPair);
         }
         if (_connected) {
@@ -178,10 +180,13 @@ class BleKey {
             return;
         }
         (_onStep as BleStep).invoke(:talking);
-        if (action == :status) {
+        if (action == :status && BleKeyStore.carPin() == null) {
             _phase = :status;
             _link.send(TeslaProto.statusRequest(_routing, _uuid));
         } else {
+            // Also for :status once the car is known: the signed handshake proves
+            // it's YOUR car (not a neighbour's Tesla found by beacon) before the
+            // screen shows its lock state.
             _phase = :handshake;
             _session.pinnedCar = BleKeyStore.carPin();
             _link.send(TeslaProto.sessionRequest(_pub, _routing, _uuid));
@@ -249,6 +254,13 @@ class BleKey {
                 finish(false, err as String);
                 return;
             }
+            if (_action == :status) {
+                _phase = :status; // your car, verified: now read its lock state
+                _uuid = Bytes.random(16);
+                startTimer(REPLY_MS);
+                _link.send(TeslaProto.statusRequest(_routing, _uuid));
+                return;
+            }
             if (_action == :check) {
                 // Only the setup/check step (you, in the car) may learn the car's key.
                 if (BleKeyStore.carPin() == null) {
@@ -297,6 +309,14 @@ class BleKey {
         _timer = null;
         var connecting = _phase == :connecting;
         BleDebug.add("timeout in phase " + BleDebug.sym(_phase));
+        if (_phase == :handshake && _link.tryAnother()) {
+            // This car never answered: maybe not ours. Try the next one seen.
+            _connected = false;
+            _connecting = true;
+            _phase = :connecting;
+            startTimer(CONNECT_MS);
+            return;
+        }
         if (connecting) {
             close(); // stop scanning
         }
