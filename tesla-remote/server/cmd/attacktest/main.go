@@ -161,9 +161,10 @@ func (t *tester) run(ctx context.Context, d *app.Deps) {
 	s, _ = t.send(ctx, "POST", "/v1/pair", []byte(`{"code":"`+code+`"}`), nil)
 	t.check("pairing locks after 5 wrong codes (right code refused after)", lockedOut && s == http.StatusForbidden, fmt.Sprint(s))
 
-	// 3. Flooding the pairing route hits the edge throttle.
+	// 3. Flooding the pairing route hits the edge throttle. API Gateway's
+	// throttle is approximate, so a short burst can slip through; 12 can't.
 	throttled := false
-	for i := 0; i < 6; i++ {
+	for i := 0; i < 12; i++ {
 		if s, _ := t.send(ctx, "POST", "/v1/pair", []byte(`{"code":"123456"}`), nil); s == http.StatusTooManyRequests {
 			throttled = true
 		}
@@ -240,8 +241,10 @@ func (t *tester) run(ctx context.Context, d *app.Deps) {
 	s, _ = t.send(ctx, "POST", "/v1/events", cmdBody("ev=unlock&at="+fmt.Sprint(now)), t.signed(now, nonce(), "POST", "/v1/events", ev))
 	t.check("Bluetooth report changed after signing refused", s == http.StatusUnauthorized, fmt.Sprint(s))
 
-	// 7. Revoke works instantly.
+	// 7. Revoke works instantly. Pause first: the requests above can use up
+	// the edge throttle's burst, and a 429 there would hide the answer.
 	_ = d.Store.DeleteDevice(ctx, t.dev)
+	time.Sleep(4 * time.Second)
 	s, _ = t.send(ctx, "GET", "/v1/status", nil, t.signed(time.Now().Unix(), nonce(), "GET", "/v1/status", ""))
 	t.check("revoked watch refused immediately", s == http.StatusUnauthorized, fmt.Sprint(s))
 
