@@ -2,6 +2,17 @@
 
 Version numbers follow MAJOR.MINOR.PATCH.
 
+## 0.7.1 — 2026-12-01 (watch only)
+First try at the real car: **"Car not found"**. Garmin watches scan passively and never see the
+Bluetooth "scan response", which is where a Tesla puts its name (its main packet is full with a
+beacon). So the watch never matched the name.
+- The watch now also reads the name from the raw advertisement, and otherwise picks the **strongest
+  Tesla beacon**. If the handshake shows it's another car (`wrong_car`, not paired, bad signature),
+  it moves on to the next beacon it heard (up to 4). The car-key check still refuses every car but
+  yours, so this doesn't loosen security.
+- New **Bluetooth key → Scan test**: 10 s of listening that shows devices seen, Tesla beacons with
+  signal strength, and whether your car's name is readable. It never connects or sends anything.
+
 ## 0.7.0 — 2026-12-01 (server deployed; security review passed; **unlock switched on**)
 Security review fixes (see SECURITY.md → Review results):
 - **Bluetooth: only the car's signed reply counts as "Done".** A relay between watch and car could

@@ -108,6 +108,7 @@ module BleUi {
             m.addItem(new WatchUi.MenuItem(str(Rez.Strings.BtSetUp), str(Rez.Strings.BtSetUpSub), :setup, null));
         }
         m.addItem(new WatchUi.MenuItem(str(Rez.Strings.BtSafety), null, :safety, null));
+        m.addItem(new WatchUi.MenuItem(str(Rez.Strings.BtScan), str(Rez.Strings.BtScanSub), :scan, null));
         if (TeslaKey.exists()) {
             m.addItem(new WatchUi.MenuItem(str(Rez.Strings.BtRemove), str(Rez.Strings.BtRemoveSub), :forget, null));
         }
@@ -130,6 +131,8 @@ class BleMenuDelegate extends WatchUi.Menu2InputDelegate {
         } else if (id == :check || id == :setup) {
             var v = new BleSetupView(id == :check);
             WatchUi.pushView(v, new BleSetupDelegate(v), WatchUi.SLIDE_LEFT);
+        } else if (id == :scan) {
+            WatchUi.pushView(new BleScanView(), new WatchUi.BehaviorDelegate(), WatchUi.SLIDE_LEFT);
         } else if (id == :forget) {
             WatchUi.pushView(new WatchUi.Confirmation(BleUi.str(Rez.Strings.BtRemoveAsk)), new BleForgetDelegate(), WatchUi.SLIDE_LEFT);
         }

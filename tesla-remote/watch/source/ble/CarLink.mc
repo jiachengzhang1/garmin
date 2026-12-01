@@ -9,4 +9,6 @@ typedef CarLink as interface {
     function send(message as ByteArray) as Void;
     function sendThen(message as ByteArray, onSent as LinkReady) as Void;
     function close() as Void;
+    // This car isn't ours: try the next one found, if any (true = trying).
+    function tryAnother() as Boolean;
 };

@@ -250,3 +250,31 @@ function bleLogMarksTheRightEntry(logger as Logger) as Boolean {
     Application.Storage.deleteValue(BleLog.KEY);
     return true;
 }
+
+// Finding the car: its name when the watch can read it, else Tesla's iBeacon.
+(:test)
+function bleAdvertisementFindsTheCar(logger as Logger) as Boolean {
+    var ours = BleVectors.LOCAL_NAME;
+    var flags = "020106";
+    var beacon = "1aff4c000215" + "74278bdab64445208f0c720eaf059935" + "12345678c5"; // Tesla UUID, major/minor, tx
+    var other = "1aff4c000215" + "00112233445566778899aabbccddeeff" + "12345678c5"; // someone else's iBeacon
+    var nameAd = "1309" + Bytes.toHex(Bytes.ascii(ours));
+    var otherName = "1309" + Bytes.toHex(Bytes.ascii("S0000000000000000C"));
+
+    // Name in the raw data even when the system didn't parse it.
+    Test.assert(ours.equals(TeslaAdv.nameIn(Bytes.fromHex(flags + nameAd))));
+    Test.assertEqual(TeslaAdv.classify(null, Bytes.fromHex(flags + nameAd), ours), TeslaAdv.OURS);
+    Test.assertEqual(TeslaAdv.classify(ours, null, ours), TeslaAdv.OURS);
+    // Beacon only (name in the scan response the watch never sees): a candidate.
+    Test.assertEqual(TeslaAdv.classify(null, Bytes.fromHex(flags + beacon), ours), TeslaAdv.BEACON);
+    // Another Tesla that names itself, or a non-Tesla beacon: never ours.
+    Test.assertEqual(TeslaAdv.classify(null, Bytes.fromHex(flags + beacon + otherName), ours), TeslaAdv.NONE);
+    Test.assertEqual(TeslaAdv.classify("Phone", Bytes.fromHex(flags + beacon), ours), TeslaAdv.NONE);
+    Test.assertEqual(TeslaAdv.classify(null, Bytes.fromHex(flags + other), ours), TeslaAdv.NONE);
+    // Broken or cut-off data: no crash, no match.
+    Test.assertEqual(TeslaAdv.classify(null, Bytes.fromHex("1aff4c0002157427"), ours), TeslaAdv.NONE);
+    Test.assertEqual(TeslaAdv.classify(null, Bytes.fromHex("00"), ours), TeslaAdv.NONE);
+    Test.assertEqual(TeslaAdv.classify(null, []b, ours), TeslaAdv.NONE);
+    Test.assert(TeslaAdv.nameIn(Bytes.fromHex("0509ff000102")) == null);
+    return true;
+}

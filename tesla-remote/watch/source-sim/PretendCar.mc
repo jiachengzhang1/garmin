@@ -77,6 +77,11 @@ class PretendCarLink {
         }
     }
 
+    // One pretend car, found by name.
+    function tryAnother() as Boolean {
+        return false;
+    }
+
     function close() as Void {
         _open = false;
         _outbox = [];

@@ -223,6 +223,16 @@ class BleKey {
         }
         if (_phase == :handshake) {
             var err = _session.acceptSessionInfo(message, _kp as Cryptography.KeyPair, _uuid);
+            if (err != null && _link.tryAnother()) {
+                // Found by beacon only, and this car isn't ours (or won't talk
+                // to us): the link moves on to the next car it saw.
+                stopTimer();
+                _connected = false;
+                _connecting = true;
+                _phase = :connecting;
+                startTimer(CONNECT_MS);
+                return;
+            }
             if (err != null) {
                 if (_session.notPaired) {
                     BleKeyStore.setReady(false); // the car signed it: key not on its list

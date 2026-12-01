@@ -45,10 +45,19 @@ What happens when you open the app without the phone:
 | Phone not with you, car unlocked | Press **START** |
 | `Car not in BT range` | Walk closer; pressing the button tries again |
 | You want the other action anyway | **DOWN**: the list starts with **Lock · Bluetooth** and **Unlock · Bluetooth** |
-| `Car not found. Get closer.` | Walk to within a few metres; Bluetooth range is short |
+| `Car not found. Get closer.` | Walk to within a few metres; Bluetooth range is short. Still not found? Run *Bluetooth key → Scan test* next to the car (below) |
 | `Key not on the car` | The key was removed from the car: repeat setup |
 | `Not your car` | A different car answered (or your car's key module was replaced): if it's really your car, repeat setup in the car |
 | Grey `Needs phone`, "Bluetooth key not set up" | No phone and no key yet: press the button to open *Bluetooth key → Set up* |
+
+**Scan test** (*Bluetooth key → Scan test*) listens for 10 s and shows what the watch hears. It never connects or sends anything.
+
+| Line | Next to your car you want |
+|---|---|
+| Devices seen | More than 0. If 0, the watch's Bluetooth scan isn't working: restart the watch |
+| Tesla beacons | 1 or more (your car), around −50 to −80 dBm. If 0 while other devices show, the watch can't hear the car |
+| Your car's name | Often "not seen": Garmin watches don't read the part of the signal that holds the name. That's fine; the watch then uses the Tesla beacon |
+| Other Tesla names | Other Teslas nearby that the watch could identify (never used) |
 
 Hold-to-unlock and *Unlock only on wrist* apply here too, and so does the server's `unlock` switch (the watch remembers it from the last status).
 
@@ -78,13 +87,13 @@ The pretend car lives in `watch/source-sim/`, which only `sim.jungle` includes. 
 - **The key.** On first setup the watch makes a P-256 key pair. The private half stays in the app's storage on the watch and never leaves it. The car is told the public half.
 - **Adding it.** Exactly like adding a new phone key: the watch sends "please add this key", and the car only accepts it after the **key card tap and the on-screen Confirm**. Nobody can add a key from outside the car.
 - **Each command.**
-  1. The watch finds the car by its Bluetooth name (`S` + part of a hash of the VIN + `C`).
+  1. The watch finds the car. Every Tesla sends a Bluetooth beacon (the same for all Teslas) and its name (`S` + part of a hash of the VIN + `C`). Garmin watches scan passively and usually can't read the name, because Tesla puts it in the "scan response". So the watch uses your car's name if it can read it. Otherwise it listens for 1.5 s and tries the strongest Tesla beacon. If the handshake shows that car isn't yours, it tries the next one (up to 4). The car-key check in step 2 is what makes this safe: only your car, checked at setup, gets a command.
   2. It does a handshake: an ECDH key agreement, and the watch checks the car's signed reply.
   3. It sends one AES-GCM encrypted, signed lock or unlock with a counter and a 15-second expiry, so a recorded message can't be replayed later.
   4. It checks the car's encrypted reply.
 - **Same protocol as Tesla's own tools.** It is a byte-for-byte copy of [Tesla's vehicle-command](https://github.com/teslamotors/vehicle-command) protocol. The watch tests (`watch/test/BleTest.mc`) check every message against bytes from Tesla's own Go library (`server/cmd/blevectors`) and the examples in Tesla's protocol spec.
 - **Code.** `watch/source/ble/`:
-  - `TeslaBle` (Bluetooth link)
+  - `TeslaBle` (Bluetooth link) and `TeslaAdv` (reading advertisements)
   - `Framer` (message chunks)
   - `TeslaProto` and `Pb` (messages)
   - `Gcm` and `TeslaKey` (crypto)

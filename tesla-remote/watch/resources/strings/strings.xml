@@ -179,6 +179,18 @@
     <string id="BtLockItem">Lock · Bluetooth</string>
     <string id="BtUnlockItem">Unlock · Bluetooth</string>
     <string id="BtSafety">Safety tips</string>
+    <string id="BtScan">Scan test</string>
+    <string id="BtScanSub">What the watch sees</string>
+    <string id="BtScanDevices">Devices seen</string>
+    <string id="BtScanNamed">named</string>
+    <string id="BtScanTeslas">Tesla beacons</string>
+    <string id="BtScanYourName">Your car's name</string>
+    <string id="BtScanOtherNames">Other Tesla names</string>
+    <string id="BtScanYes">seen</string>
+    <string id="BtScanNo">not seen</string>
+    <string id="BtScanLeft">Scanning… $1$ s</string>
+    <string id="BtScanDone">Done. BACK to close</string>
+    <string id="BtScanError">Scan failed to start</string>
     <string id="BtSafetyBody">Never leave your phone in the car: its phone key can open it. Turn on PIN to Drive.</string>
     <string id="BtNoPhoneInCar">Never leave your phone in the car</string>
 
