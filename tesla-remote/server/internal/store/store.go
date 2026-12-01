@@ -31,6 +31,10 @@ type Pairing struct {
 	CodeHash  string    `dynamodbav:"hash"`
 	ExpiresAt time.Time `dynamodbav:"exp"`
 	Attempts  int       `dynamodbav:"attempts"`
+	// Test marks a code made by the attack test (`make security`), so its
+	// alert emails say so. Only someone with AWS access can set it; it
+	// changes the email wording and nothing else.
+	Test bool `dynamodbav:"test,omitempty"`
 }
 
 // Job states, in order.

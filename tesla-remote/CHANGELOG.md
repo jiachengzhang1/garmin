@@ -2,6 +2,15 @@
 
 Version numbers follow MAJOR.MINOR.PATCH.
 
+## 0.7.4 — 2026-12-01 (server only)
+- **Clearer alert emails.** Each one now says whether something was **blocked** or **happened**:
+  "BLOCKED: wrong pairing codes tried" (nothing was paired) vs "NEW WATCH ADDED: <name>" (it can
+  control the car; how to remove it). The AWS alarm texts start with "BLOCKED, nothing ran".
+- `make security` marks its pairing codes as test codes, so its emails say "security test: …"
+  instead of looking like a real attack or a real new watch. The mark changes wording only.
+- `attacktest`: throttle timing can no longer hide the revoke and pairing-flood checks.
+- protobuf 1.36.12 (Dependabot).
+
 ## 0.7.3 — 2026-12-01 (watch only)
 Two independent reviews (connection flow; protocol against Tesla's Go library v0.4.1). Fixed:
 - **A signed refusal showed "Done".** The car can answer a lock/unlock it authenticated but won't

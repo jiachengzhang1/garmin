@@ -40,9 +40,9 @@ locals {
   alarms = {
     # Only failures that involve a REAL device id or pairing code are emailed.
     # Anonymous internet noise is counted as AuthProbe (dashboard only).
-    AuthRejected       = { threshold = 2, period = 300, text = "Requests used a real watch id with a wrong signature, replayed a request, or tried wrong pairing codes. Someone may know your watch id." }
-    CommandRefused     = { threshold = 1, period = 300, text = "A correctly signed request asked for a disabled or unknown command. Your watch secret may be in someone else's hands: consider `admin revoke-all`." }
-    RateLimited        = { threshold = 1, period = 300, text = "The command rate limit was hit." }
+    AuthRejected       = { threshold = 2, period = 300, text = "BLOCKED, nothing ran: requests used a real watch id with a wrong signature, replayed an old request, or tried wrong pairing codes. Expected if you just ran `make security`. Otherwise someone may know your watch id." }
+    CommandRefused     = { threshold = 1, period = 300, text = "BLOCKED, nothing ran: a correctly signed request asked for a disabled or unknown command. Expected if you just ran `make security`. Otherwise your watch secret may be in someone else's hands: run `admin revoke-all`." }
+    RateLimited        = { threshold = 1, period = 300, text = "BLOCKED: the hourly command limit was reached, so extra commands were refused and did not run." }
     TokenRefreshFailed = { threshold = 1, period = 3600, text = "Tesla login refresh failed. Run `admin login`." }
   }
 }

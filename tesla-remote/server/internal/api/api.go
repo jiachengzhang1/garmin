@@ -278,7 +278,8 @@ func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
 	if err := s.Store.AddPairingAttempt(ctx, auth.PairMaxAttempts); err != nil {
 		if errors.Is(err, store.ErrLocked) {
 			s.Log.Warn("pairing locked", "event", "auth_rejected", "reason", "pair_locked")
-			_ = s.Notifier.Notify(ctx, "pairing locked", "Too many wrong pairing codes were tried. The code was cancelled. If this wasn't you, someone may be probing your server.")
+			subject, msg := pairLockedEmail(p.Test, s.now())
+			_ = s.Notifier.Notify(ctx, subject, msg)
 			fail(w, http.StatusForbidden, "locked")
 			return
 		}
@@ -320,7 +321,8 @@ func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Log.Info("device paired", "event", "device_paired", "device", id, "name", name)
-	_ = s.Notifier.Notify(ctx, "new watch paired", fmt.Sprintf("A watch (%s, %s) was paired with your car server. If this wasn't you, run `admin revoke %s`.", name, id, id))
+	subject, msg := pairedEmail(p.Test, name, id, s.now())
+	_ = s.Notifier.Notify(ctx, subject, msg)
 	writeJSON(w, http.StatusOK, map[string]string{"id": id, "secret": base64.StdEncoding.EncodeToString(secret)})
 }
 
@@ -502,4 +504,36 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request, dev *store.Device) 
 		out["st"] = json.RawMessage(j.Status)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// pairLockedEmail says plainly that the guesses were BLOCKED: nothing was paired.
+func pairLockedEmail(test bool, at time.Time) (subject, msg string) {
+	when := at.UTC().Format("2006-01-02 15:04") + " UTC"
+	if test {
+		return "security test: pairing attempt blocked (as expected)",
+			"The security test (`make security`) tried wrong pairing codes on purpose at " + when + ". " +
+				"The server refused them all and cancelled the code, as it should. Nothing was paired. No action needed."
+	}
+	return "BLOCKED: wrong pairing codes tried",
+		"Someone tried " + fmt.Sprint(auth.PairMaxAttempts) + " wrong pairing codes at " + when + ". " +
+			"All were refused and the pairing code is now cancelled, so nothing was paired. Your car and watch are not affected.\n\n" +
+			"If you were pairing your watch and mistyped the code: run `admin pair` again for a new code.\n" +
+			"If you weren't pairing anything: someone was guessing. They were stopped; no action needed."
+}
+
+// pairedEmail says plainly that a watch WAS added and can now control the car.
+func pairedEmail(test bool, name, id string, at time.Time) (subject, msg string) {
+	when := at.UTC().Format("2006-01-02 15:04") + " UTC"
+	revoke := "make admin ARGS='revoke " + id + "'"
+	if test {
+		return "security test: temporary watch added",
+			"The security test (`make security`) added a temporary watch (" + id + ") at " + when + " to check signed requests. " +
+				"The test removes it when it ends, about a minute later. No action needed.\n\n" +
+				"If you didn't run the test, remove it now: " + revoke
+	}
+	return "NEW WATCH ADDED: " + name,
+		"A new watch was added at " + when + " and can now control your car.\n" +
+			"Name: " + name + "\nID: " + id + "\n\n" +
+			"If this was you pairing your watch: no action needed.\n" +
+			"If not: remove it now with " + revoke
 }

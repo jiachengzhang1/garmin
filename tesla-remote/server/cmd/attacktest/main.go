@@ -118,7 +118,8 @@ func cmdBody(p string) []byte {
 
 func (t *tester) newPairing(ctx context.Context, d *app.Deps) string {
 	code, hash, _ := auth.NewPairCode()
-	if err := d.Store.PutPairing(ctx, store.Pairing{CodeHash: hash, ExpiresAt: time.Now().Add(auth.PairCodeTTL)}); err != nil {
+	// Test: true makes the alert emails say "security test".
+	if err := d.Store.PutPairing(ctx, store.Pairing{CodeHash: hash, ExpiresAt: time.Now().Add(auth.PairCodeTTL), Test: true}); err != nil {
 		t.check("create pairing code", false, err.Error())
 	}
 	return code

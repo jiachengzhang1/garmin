@@ -103,7 +103,7 @@ It tries, and expects to be refused:
 - an oversized body, a garbled body, someone else's job
 - a request from a watch right after `revoke`
 
-It never sends a command that reaches the car. ☐ All PASS. ☐ The alert emails arrived (pairing locked, new watch paired, refused command alarm).
+It never sends a command that reaches the car. ☐ All PASS. ☐ The alert emails arrived, marked as the test ("security test: pairing attempt blocked", "security test: temporary watch added") plus the refused-request alarms.
 
 ### Pass rule
 Every high or medium problem is fixed and re-tested. Only then add `unlock` to `features` and `terraform apply`.

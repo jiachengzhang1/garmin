@@ -49,3 +49,16 @@ Every log line is JSON with an `event` field:
 | `token_refreshed` / `token_refresh_failed` | Weekly Tesla login refresh | Only on failure |
 
 **Never in logs:** Tesla tokens, watch secrets, signatures, or your car's location.
+
+## Emails: blocked or happened?
+
+Every subject starts with "Tesla watch:" (app emails) or "ALARM:" (AWS alarms). The first words say which kind it is:
+
+| Subject starts with | Meaning | What to do |
+|---|---|---|
+| `BLOCKED…` (app) or an alarm whose text starts `BLOCKED` | Someone tried something and the server **refused** it. Nothing ran. | Nothing, unless they keep coming (see the email) |
+| `security test: …` | `make security` did this on purpose; its pairing codes are marked as test codes | Nothing |
+| `NEW WATCH ADDED` | A watch **was** added and can control the car | If it wasn't you: `make admin ARGS='revoke <id>'` |
+| `… unlocked`, `… sent` | A command **ran** | If it wasn't you: follow the email |
+| `… MAY have …`, `NOT confirmed` | Sent, but the car never confirmed it | Check the car in the Tesla app |
+

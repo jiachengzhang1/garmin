@@ -434,3 +434,57 @@ func TestBluetoothEventReports(t *testing.T) {
 		t.Fatal("a report must never make the car do anything")
 	}
 }
+
+// The pairing emails must say whether something was BLOCKED or actually
+// HAPPENED, and name the security test when it was the test. The test
+// flag only changes the wording: lockout and one-use rules still apply.
+func TestPairingEmailsSayWhatHappened(t *testing.T) {
+	for _, test := range []bool{false, true} {
+		e := newEnv(t, "lock")
+		start := func() string {
+			code, hash, err := auth.NewPairCode()
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = e.st.PutPairing(context.Background(), store.Pairing{CodeHash: hash, ExpiresAt: e.now.Add(auth.PairCodeTTL), Test: test})
+			return code
+		}
+		code := start()
+		wrong := "000000"
+		if code == wrong {
+			wrong = "111111"
+		}
+		for i := 0; i < auth.PairMaxAttempts; i++ {
+			e.do(pairReq(wrong))
+		}
+		if s, out := e.do(pairReq(code)); s != http.StatusForbidden || out["e"] != "locked" {
+			t.Fatalf("test=%v: lockout must still apply, got %d %v", test, s, out)
+		}
+		code = start()
+		if s, _ := e.do(pairReq(code)); s != http.StatusOK {
+			t.Fatalf("test=%v: fresh code should pair", test)
+		}
+		if s, _ := e.do(pairReq(code)); s != http.StatusForbidden {
+			t.Fatalf("test=%v: code reuse must fail", test)
+		}
+		got := strings.Join(e.alerts.msgs, " | ")
+		want := []string{"BLOCKED: wrong pairing codes tried", "NEW WATCH ADDED: fr970"}
+		if test {
+			want = []string{"security test: pairing attempt blocked", "security test: temporary watch added"}
+		}
+		for _, w := range want {
+			if !strings.Contains(got, w) {
+				t.Errorf("test=%v: emails %q missing %q", test, got, w)
+			}
+		}
+	}
+
+	_, msg := pairedEmail(false, "fr970", "d_123", time.Unix(0, 0))
+	if !strings.Contains(msg, "revoke d_123") || !strings.Contains(msg, "can now control your car") {
+		t.Errorf("new-watch email must say it can control the car and how to remove it: %q", msg)
+	}
+	_, msg = pairLockedEmail(false, time.Unix(0, 0))
+	if !strings.Contains(msg, "nothing was paired") {
+		t.Errorf("lockout email must say nothing was paired: %q", msg)
+	}
+}
