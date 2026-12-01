@@ -18,8 +18,8 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
     const CHUNK = 20;          // bytes per write (default BLE MTU 23 minus 3)
     const GATHER_MS = 1500;    // after the first beacon, listen this long for others
     const MAX_CARS = 4;        // beacons remembered per scan
-    const NEAR_RSSI = -60;
-    const RX_GAP_MS = 3000;    // the car counts as still talking if a chunk came this recently     // setup: inside the car it measured -44..-49; a car next door -85..-94
+    const NEAR_RSSI = -60;     // setup: inside the car it measured -44..-49; a car next door -85..-94
+    const RX_GAP_MS = 3000;    // a reply counts as still arriving if a chunk came this recently
 
     private static var _profileReady as Boolean = false;
     private static var _registering as Boolean = false;
@@ -53,7 +53,6 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
     private var _summaryAt as Number = 0;
     private var _rxChunks as Number = 0;
     private var _lastRx as Number = 0;
-    private var _curStart as Number = 0;   // first chunk of the message in the buffer
     private var _doneStart as Number = 0;  // first chunk of the message being delivered
     private var _txStart as Number = 0;
     private var _nearOnly as Boolean = false;
@@ -116,7 +115,10 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
     }
 
     function active() as Boolean {
-        return !_closing && (_queue.size() > 0 || System.getTimer() - _lastRx < RX_GAP_MS);
+        // Still sending, or a reply to us is part-way in and still growing.
+        // The car's chatter doesn't count, or every wait would run to the cap.
+        return !_closing && (_queue.size() > 0 ||
+            (_framer.replyInProgress() && System.getTimer() - _lastRx < RX_GAP_MS));
     }
 
     function messageStartedAt() as Number {
@@ -409,19 +411,14 @@ class TeslaBle extends BluetoothLowEnergy.BleDelegate {
         }
         _rxChunks++;
         _lastRx = System.getTimer();
-        if (_framer.pending() == 0) {
-            _curStart = _lastRx; // this chunk starts a new message
-        }
-        var msgs = _framer.push(value);
-        _doneStart = _curStart;
-        if (msgs.size() > 0 && _framer.pending() > 0) {
-            _curStart = _lastRx; // the chunk also began the next message
-        }
+        var msgs = _framer.pushAt(value, _lastRx);
+        var starts = _framer.starts();
         if (msgs.size() > 0) {
             BleDebug.add("rx " + msgs.size().toString() + " msg in " + _rxChunks.toString() + " chunks");
             _rxChunks = 0;
         }
         for (var i = 0; i < msgs.size() && !_closing; i++) {
+            _doneStart = starts[i];
             _onMessage.invoke(msgs[i]);
         }
     }

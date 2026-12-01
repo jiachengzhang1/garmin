@@ -258,13 +258,13 @@ class BleKey {
             if (err == null) {
                 // The car read its clock when it STARTED sending; on the watch
                 // the last chunk comes ~9 s later. Count from the first chunk,
-                // or every command would expire ~9 s early (never late: the
-                // estimate can only be behind the car, never ahead).
+                // or every command would expire ~9 s early. Capped (10 s): the
+                // framing isn't signed, so a relay could fake an early start.
                 var started = _link.messageStartedAt();
-                var lag = _session.clockAtMs - started;
-                if (started != 0 && lag > 0) {
-                    _session.clockAtMs = started;
-                    BleDebug.add("car clock from first chunk (" + (lag / 100 / 10.0).format("%.1f") + "s earlier)");
+                var shift = started != 0 ? TeslaProto.clockShift(_session.clockAtMs - started) : 0;
+                if (shift > 0) {
+                    _session.clockAtMs -= shift;
+                    BleDebug.add("car clock from first chunk (" + (shift / 100 / 10.0).format("%.1f") + "s earlier)");
                 }
             }
             BleDebug.add("handshake: " + (err == null ? "ok" : err as String) + (_session.notPaired ? " (signed not-paired)" : ""));
@@ -408,9 +408,9 @@ class BleKey {
         _timer = null;
         var connecting = _phase == :connecting;
         if (!connecting && _extends < MAX_EXTENDS && _link.active()) {
-            // Still sending, or the car is still talking (Bluetooth chunks
-            // ~1 s apart on the watch): wait instead of giving up mid-reply.
-            // Silence for 3 s, or 40 s in all, ends it.
+            // Still sending, or a reply to us is still arriving (Bluetooth
+            // chunks ~1 s apart on the watch): wait instead of giving up
+            // mid-reply. The car's chatter doesn't count. 40 s in all at most.
             _extends++;
             BleDebug.add("line busy, waiting (" + _extends.toString() + ")");
             _timer = new Later();

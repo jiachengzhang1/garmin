@@ -370,3 +370,35 @@ function bleLogOldReportStillSent(logger as Logger) as Boolean {
     Application.Storage.deleteValue(BleLog.KEY);
     return true;
 }
+
+// Review fixes (0.7.5). The car's clock is anchored at a reply's FIRST chunk,
+// so the framer must time each message correctly, even when one chunk ends a
+// message and starts the next; only replies to us keep the watch waiting; and
+// the anchor can't be moved back more than 10 s (a relay could fake an early
+// first chunk: a held command then stays valid at most 15 + 10 s).
+(:test)
+function bleSlowLinkTimingAndCap(logger as Logger) as Boolean {
+    var f = new Framer();
+    // msg1 = 3 bytes, arrives as 2 + 3; msg2 = 1 byte; msg3 = 2 bytes split.
+    Test.assertEqual(f.pushAt([0x00, 0x03, 0xA1]b, 100).size(), 0);
+    var got = f.pushAt([0xA2, 0xA3, 0x00, 0x01, 0xB1, 0x00, 0x02, 0xC1]b, 200);
+    Test.assertEqual(got.size(), 2);
+    Test.assertEqual(f.starts()[0], 100); // msg1 began in the first chunk
+    Test.assertEqual(f.starts()[1], 200); // msg2 began in the second, not at 100
+    got = f.pushAt([0xC2]b, 300);
+    Test.assertEqual(got.size(), 1);
+    Test.assertEqual(f.starts()[0], 200); // msg3 began in the second chunk
+
+    var reply = new Framer();
+    reply.push([0x00, 0xAF, 0x32, 0x12]b); // start of a 175-byte reply to us
+    Test.assert(reply.replyInProgress());
+    var chatter = new Framer();
+    chatter.push([0x00, 0x1F, 0x1A, 0x1D]b); // the car's 31-byte chatter
+    Test.assert(!chatter.replyInProgress());
+    Test.assert(!(new Framer()).replyInProgress());
+
+    Test.assertEqual(TeslaProto.clockShift(-500), 0);
+    Test.assertEqual(TeslaProto.clockShift(8500), 8500);
+    Test.assertEqual(TeslaProto.clockShift(35000), 10000); // a faked early start is capped
+    return true;
+}

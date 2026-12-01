@@ -18,6 +18,19 @@ module TeslaProto {
     const TAG_PERSONALIZATION = 2;
     const TAG_EPOCH = 3;
     const TAG_EXPIRES_AT = 4;
+
+    // How far the car-clock anchor may be moved back to the reply's first
+    // chunk. Honest: a 177-byte reply at ~1 chunk/s is ~8-9 s. The framing
+    // isn't authenticated, so a relay could fake an early first chunk; the
+    // cap bounds that: a held command stays valid at most 15 + 10 = 25 s.
+    const MAX_CLOCK_SHIFT_MS = 10000;
+
+    function clockShift(lagMs as Number) as Number {
+        if (lagMs <= 0) {
+            return 0;
+        }
+        return lagMs > MAX_CLOCK_SHIFT_MS ? MAX_CLOCK_SHIFT_MS : lagMs;
+    }
     const TAG_COUNTER = 5;
     const TAG_CHALLENGE = 6;
     const TAG_FLAGS = 7;

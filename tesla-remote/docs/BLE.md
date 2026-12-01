@@ -49,7 +49,7 @@ What happens when you open the app without the phone:
 | `Not allowed. Choose Continue when the watch asks.` | You chose *Learn More* or BACK on that question: try again and choose **Continue** |
 | `Car refused: a door or trunk is open` (or `not in Park`, `Car refused it`) | The car got the command, checked it, and **signed** that it won't do it. Fix the cause and press again. |
 | `Car found, but no answer` | The car was found but never got ready, usually the watch's *Continue* prompt left open. Retry and choose **Continue**. |
-| Debug log: `line busy, waiting (n)` | Normal: on the watch the car's answer comes in 20-byte pieces about 1 s apart. The watch waits while pieces keep coming (up to 40 s per answer). |
+| Debug log: `line busy, waiting (n)` | Normal: on the watch the car's answer comes in 20-byte pieces about 1 s apart. The watch waits while its own message is still going out or the reply to it is still coming in (up to 40 s per answer). The car's other chatter doesn't count. |
 | `Busy, try again` | The car kept answering "busy" (waking up) for 15 s. Press again. |
 | `Car not found. Get closer.` | Walk to within a few metres; Bluetooth range is short. Still not found? Run *Bluetooth key → Scan test* next to the car (below) |
 | `Key not on the car` | The key was removed from the car: repeat setup |
@@ -97,7 +97,7 @@ The pretend car lives in `watch/source-sim/`, which only `sim.jungle` includes. 
 - **Each command.**
   1. The watch finds the car. Every Tesla sends a Bluetooth beacon (the same for all Teslas) and its name (`S` + part of a hash of the VIN + `C`). Garmin watches scan passively and usually can't read the name, because Tesla puts it in the "scan response". So the watch uses your car's name if it can read it. Otherwise it listens for 1.5 s and tries the strongest Tesla beacon. If the handshake shows that car isn't yours (different car key, doesn't know this watch, or doesn't answer), it tries the next one (up to 4). Setup, before your car's key is known, only accepts a car with a strong signal (better than -60 dBm; about -45 inside the car), so a neighbour's Tesla is never picked there. The home screen's lock-state read also does the handshake first, so it only shows your car's state. The car-key check in step 2 is what makes this safe: only your car, checked at setup, gets a command.
   2. It does a handshake: an ECDH key agreement, and the watch checks the car's signed reply.
-  3. It sends one AES-GCM encrypted, signed lock or unlock with a counter and a 15-second expiry, so a recorded message can't be replayed later.
+  3. It sends one AES-GCM encrypted, signed lock or unlock with a counter and a 15-second expiry, so a recorded message can't be replayed later (at most 25 s if someone relays the car's reply; see SECURITY T16).
   4. It checks the car's encrypted reply.
 - **Same protocol as Tesla's own tools.** It is a byte-for-byte copy of [Tesla's vehicle-command](https://github.com/teslamotors/vehicle-command) protocol. The watch tests (`watch/test/BleTest.mc`) check every message against bytes from Tesla's own Go library (`server/cmd/blevectors`) and the examples in Tesla's protocol spec.
 - **Code.** `watch/source/ble/`:
@@ -116,7 +116,7 @@ Tesla has no "unlock-only" key role. The watch's key is a normal **driver** key,
 
 | Risk | Defense |
 |---|---|
-| Someone nearby replays or changes a recorded Bluetooth message | Every command is encrypted and signed with a fresh session key and counter, and expires in 15 s. The car rejects replays. |
+| Someone nearby replays or changes a recorded Bluetooth message | Every command is encrypted and signed with a fresh session key and counter, and expires in 15 s (25 s at most if a relay is in the middle). The car rejects replays. |
 | A fake "car" answers the watch | At setup (in the car, after the key card tap) the watch saves **your car's public key**. Afterwards, a handshake signed by any other key is refused (`Not your car`) before any command is sent. (A look-alike can sign a handshake with *its own* key, which is why the key is saved, not just the signature checked.) |
 | Someone adds their own key to the car through this app | Adding any key needs the physical key card tap **inside** the car and Confirm on the screen. |
 | The watch is lost or stolen | The finder must be within Bluetooth range of the car and pass the hold (and wrist) check. **Delete the key in the car** (*Controls → Locks*) as soon as you notice. PIN to Drive stops driving away. |

@@ -7,6 +7,8 @@ class Framer {
     const MAX_MESSAGE = 1024; // Tesla's limit
 
     private var _inbuf as ByteArray = []b;
+    private var _curStart as Number = 0;            // when the message in _inbuf began
+    private var _starts as Array<Number> = [];       // start of each message the last push returned
 
     function initialize() {
     }
@@ -25,6 +27,16 @@ class Framer {
 
     // Add received bytes; returns every message completed by them (often none).
     function push(bytes as ByteArray) as Array<ByteArray> {
+        return pushAt(bytes, 0);
+    }
+
+    // Same, noting `at` (System.getTimer()) as the arrival time of these bytes,
+    // so starts() can say when each returned message began to arrive.
+    function pushAt(bytes as ByteArray, at as Number) as Array<ByteArray> {
+        if (_inbuf.size() == 0) {
+            _curStart = at; // these bytes begin a new message
+        }
+        _starts = [] as Array<Number>;
         _inbuf.addAll(bytes);
         var done = [] as Array<ByteArray>;
         while (_inbuf.size() >= 2) {
@@ -37,9 +49,23 @@ class Framer {
                 break; // wait for the rest
             }
             done.add(_inbuf.slice(2, 2 + len));
+            _starts.add(_curStart);
             _inbuf = _inbuf.slice(2 + len, null);
+            _curStart = at; // whatever follows began in these bytes
         }
         return done;
+    }
+
+    // When each message returned by the last pushAt began to arrive.
+    function starts() as Array<Number> {
+        return _starts;
+    }
+
+    // A message addressed to us is part-way in: replies to us start with
+    // field 6 (to_destination, byte 0x32). The car's 31-byte chatter starts
+    // with 0x1a, so it never counts.
+    function replyInProgress() as Boolean {
+        return _inbuf.size() >= 3 && (_inbuf[2] & 0xFF) == 0x32;
     }
 
     // Bytes of a message still being received (0 = between messages).
