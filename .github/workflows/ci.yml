@@ -6,6 +6,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # Weekly on main (Sunday 06:00 Mountain), the day before Dependabot opens
+  # its PRs: a tool or service that changed under us breaks main first, where
+  # it's fixed once, instead of failing every Dependabot PR.
+  schedule:
+    - cron: "0 13 * * 0"
 
 permissions:
   contents: read

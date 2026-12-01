@@ -17,6 +17,11 @@ scripts/check.sh tesla-server     # one stage (secrets, platform, tesla-server, 
 
 **GitHub Actions** (`.github/workflows/ci.yml`) runs the same stages on every push and pull request. The watch stage runs only on your Mac, because Garmin's SDK needs a sign-in to download.
 
+**Dependency updates.**
+- Dependabot opens **one grouped PR per kind** (Go modules, Terraform providers, GitHub Actions) on Monday mornings, and only for releases at least 5 days old. Security fixes come at once.
+- CI also runs on `main` every Sunday, so if a tool changes under us, `main` breaks first and gets fixed once, before Monday's PRs.
+- A Dependabot PR that fails on something unrelated was probably opened against an older `main`: comment `@dependabot rebase` on it to re-run it on the current one.
+
 **Before every commit**, the pre-commit hooks (`make hooks`, once per clone) run a secret scan, a private-key block, gofmt, go vet and terraform fmt.
 
 **After any server deploy**, run the live attack test: `make -C tesla-remote security`.

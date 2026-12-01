@@ -1,13 +1,27 @@
-# Weekly pull requests when a dependency has an update (incl. security fixes).
+# Weekly dependency updates (incl. security fixes), Monday mornings.
+#
+# - One grouped PR per ecosystem: updates to the same files (e.g. every
+#   Actions bump edits ci.yml) can't conflict with each other.
+# - Cooldown: a new release is only proposed after a few days, so a broken
+#   day-one release is usually pulled or patched before it reaches us.
+#   (Security updates are not delayed.)
+# - CI also runs on main every Sunday (.github/workflows/ci.yml), so a check
+#   broken by the outside world shows up on main and gets fixed before these
+#   PRs are opened against it.
 version: 2
 updates:
   - package-ecosystem: gomod
     directory: /tesla-remote/server
     schedule:
       interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Denver
+    cooldown:
+      default-days: 5
     groups:
-      aws-sdk:
-        patterns: ["github.com/aws/*"]
+      go:
+        patterns: ["*"]
   - package-ecosystem: terraform
     directories:
       - /tesla-remote/infra
@@ -16,7 +30,23 @@ updates:
       - /platform/aws/account
     schedule:
       interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Denver
+    cooldown:
+      default-days: 5
+    groups:
+      terraform:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Denver
+    cooldown:
+      default-days: 5
+    groups:
+      actions:
+        patterns: ["*"]
