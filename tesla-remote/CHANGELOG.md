@@ -2,7 +2,7 @@
 
 Version numbers follow MAJOR.MINOR.PATCH.
 
-## 0.7.0 — 2026-12-01 (server deployed; security review passed)
+## 0.7.0 — 2026-12-01 (server deployed; security review passed; **unlock switched on**)
 Security review fixes (see SECURITY.md → Review results):
 - **Bluetooth: only the car's signed reply counts as "Done".** A relay between watch and car could
   otherwise fake "Locked ✓" while the car stayed unlocked. Unsigned replies now mean "failed" or
