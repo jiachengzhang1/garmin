@@ -271,6 +271,13 @@ function bleAdvertisementFindsTheCar(logger as Logger) as Boolean {
     Test.assertEqual(TeslaAdv.classify(null, Bytes.fromHex(flags + beacon + otherName), ours), TeslaAdv.NONE);
     Test.assertEqual(TeslaAdv.classify("Phone", Bytes.fromHex(flags + beacon), ours), TeslaAdv.NONE);
     Test.assertEqual(TeslaAdv.classify(null, Bytes.fromHex(flags + other), ours), TeslaAdv.NONE);
+    // A real Tesla's two packets (captured in the TEMPA research, MCH2022):
+    // the advertisement the watch hears is a beacon; the name is only in the scan response.
+    var advert = Bytes.fromHex("0201061aff4c00021574278bdab64445208f0c720eaf05993500001337c5");
+    var scanResponse = Bytes.fromHex("030222111309533066373838356332616631613665663943");
+    Test.assertEqual(TeslaAdv.classify(null, advert, ours), TeslaAdv.BEACON);
+    Test.assert("S0f7885c2af1a6ef9C".equals(TeslaAdv.nameIn(scanResponse)));
+    Test.assertEqual(TeslaAdv.classify(null, scanResponse, "S0f7885c2af1a6ef9C"), TeslaAdv.OURS);
     // Broken or cut-off data: no crash, no match.
     Test.assertEqual(TeslaAdv.classify(null, Bytes.fromHex("1aff4c0002157427"), ours), TeslaAdv.NONE);
     Test.assertEqual(TeslaAdv.classify(null, Bytes.fromHex("00"), ours), TeslaAdv.NONE);

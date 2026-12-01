@@ -5,8 +5,10 @@ import Toybox.Lang;
 // A Tesla advertises two things:
 //   - an iBeacon (Apple manufacturer data) with one UUID shared by ALL Teslas
 //   - its name "S" + hex(SHA1(VIN)[0:8]) + "C", which identifies YOUR car
-// The iBeacon fills the advertising packet, so the name usually travels in
-// the "scan response". Garmin watches scan passively and never see scan
+// The iBeacon fills the advertising packet (30 of 31 bytes), so the name
+// travels in the "scan response" (byte capture in Martin Herfurt's TEMPA
+// talk, MCH2022, "Emulating a Tesla Vehicle"; Tesla's own Go library scans
+// actively to get it). Garmin watches scan passively and never see scan
 // responses, so on the watch the name is often missing. Then the beacon is
 // all there is: BleKey picks the strongest one, and the car-key check in the
 // handshake (TeslaSession, "wrong_car") refuses any car that isn't yours.
