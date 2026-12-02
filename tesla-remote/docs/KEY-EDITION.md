@@ -1,6 +1,6 @@
 # Watch Key for Tesla (key edition, for friends)
 
-A second app built from the same code as Tesla Remote, made to share. It turns a Forerunner 970
+A second app built from the same code as Tesla Remote, made to share. It turns a Garmin watch
 into a **Bluetooth key for the wearer's own car**: lock and unlock standing next to it, no phone
 needed. Nothing else.
 
@@ -81,11 +81,40 @@ Publishing is a **public** app, so it goes through Garmin's review (usually a fe
 3. Do it only after the owner says yes; every later upload is again reviewed.
 
 Notes: "for Tesla" describes what it works with; the icon has no Tesla logo. Garmin may still ask
-for changes. Only the Forerunner 970 is listed for now (the app was only tested there).
+for changes. Which watches are listed: `manifest-key.xml`; how a watch gets added (simulator sweep,
+memory, screens): [DEVELOPING.md](../../docs/DEVELOPING.md#5-add-a-watch-to-watch-key-for-tesla).
 
-Suggested store description:
+## Store listing text
 
-> Use your Forerunner 970 as a Bluetooth key for your own Tesla: lock and unlock standing next to
-> the car, without your phone. Set up once in the car with your key card. No account, no server,
-> no internet: the watch talks only to your car, with Tesla's own signed key protocol. Hold to
-> unlock, and only while you wear the watch. Not made by or affiliated with Tesla.
+Paste as is (Garmin rejects `<` and `>`).
+
+**Title:** Watch Key for Tesla
+
+**Description:**
+
+```text
+Turn your Garmin watch into a Bluetooth key for your own Tesla: lock and unlock standing next to the car, without your phone.
+
+Set up once, sitting in the car with your key card:
+1. In the Garmin Connect app, open this app's Settings and enter your car's VIN (on the windscreen or in the Tesla app).
+2. Open the app on the watch: press START (Set up key), then START.
+3. Tap the key card on the console, confirm on the car's screen, then press START.
+
+Every day: press START to lock, hold START to unlock. Opening the app shows whether the car is locked (read over Bluetooth, read-only).
+
+Safety:
+- No account, no server, no internet. The watch talks only to your car, with Tesla's own signed key protocol, and its key never leaves the watch.
+- Unlock needs a hold and the watch on your wrist. You can switch unlock off in the settings.
+- Remove it any time: delete the key in the car (Controls, then Locks), then Remove from watch.
+- Never leave your phone in the car.
+
+Works on Garmin watches with Bluetooth and Connect IQ 3.1 or newer: see Compatible Devices. Not on the black-and-white Instinct 2 family (not enough memory).
+
+Not made by or affiliated with Tesla, Inc.
+```
+
+**What's New** (for the version that adds watches):
+
+```text
+Now works on many more Garmin watches (Forerunner, fenix, epix, Venu, vivoactive, MARQ, Enduro, Descent, Approach, D2 and more), with screens laid out for each.
+```

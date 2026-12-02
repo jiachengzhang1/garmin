@@ -1,6 +1,7 @@
 # Starting a new Garmin app
 
-A checklist so every app starts secure, cheap and consistent.
+A checklist so every app starts secure, cheap and consistent. (Setting up your computer, building
+and testing: [DEVELOPING.md](DEVELOPING.md).)
 
 1. **Folder:** `mkdir <app>` at the repo root, with `watch/`, plus `server/` and `infra/` only if it needs a backend.
 2. **Watch app:** copy the skeleton from `tesla-remote/watch`:

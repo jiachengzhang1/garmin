@@ -1,67 +1,97 @@
-# Garmin projects
+# Tesla on your Garmin watch
 
-My Garmin watch apps, plus the small AWS pieces some of them need, in one repo.
+Two Connect IQ apps for Tesla owners, built from one code base, plus the small AWS backend one
+of them uses.
 
-| Project | What it is |
-|---|---|
-| [tesla-remote](tesla-remote/) | Control my Tesla Model 3 from my Forerunner 970: status, lock/unlock, climate, charging, Sentry |
+<table>
+<tr>
+<td width="50%" valign="top">
 
-## Start here
+### Watch Key for Tesla
+
+<img src="tesla-remote/docs/store/key-cover-500.png" width="96" alt="Watch Key for Tesla icon">
+
+**Your watch as a key for your own Tesla.** Lock and unlock standing next to the car, without
+your phone. Set up once in the car with your key card.
+
+- No account, no server, no internet: Bluetooth to your car only
+- Hold to unlock, only while you wear the watch
+- Tesla's own signed key protocol
+
+**For:** anyone with a Tesla and a Garmin watch · **Get it:** Connect IQ Store (in Garmin's review)
+**Guide:** [docs/KEY-EDITION.md](tesla-remote/docs/KEY-EDITION.md)
+
+</td>
+<td width="50%" valign="top">
+
+### Tesla Remote
+
+<img src="tesla-remote/docs/store/cover-500.png" width="96" alt="Tesla Remote home screen">
+
+**Full remote control from your wrist,** from anywhere: battery, lock state, temperatures;
+lock/unlock, warm up, defrost, charging, Sentry. Includes the Bluetooth key.
+
+- Talks to **your own** small AWS server (about $2/month), which holds the Tesla login and signs
+  commands
+- Signed requests, alerts, kill switch, attack tests
+
+**For:** people who run their own server · **Get it:** build it yourself
+**Guide:** [tesla-remote/README.md](tesla-remote/README.md) · [SETUP](tesla-remote/docs/SETUP.md)
+
+</td>
+</tr>
+<tr>
+<td align="center">
+<img src="tesla-remote/docs/store/key-1-home.png" width="150" alt="Watch Key home: Locked, hold to unlock">
+<img src="tesla-remote/docs/store/key-2-setup.png" width="150" alt="Watch Key setup: tap the key card">
+</td>
+<td align="center">
+<img src="tesla-remote/docs/store/store-1-home.png" width="150" alt="Tesla Remote home">
+<img src="tesla-remote/docs/store/store-3-climate.png" width="150" alt="Tesla Remote climate menu">
+</td>
+</tr>
+</table>
+
+Not made by or affiliated with Tesla, Inc.
+
+## Which docs do I need?
 
 | I want to… | Read |
 |---|---|
-| Set up this computer for Garmin development | [Shared setup](#shared-setup-once-per-computer) below |
-| Set up the Tesla app end to end | [tesla-remote/docs/SETUP.md](tesla-remote/docs/SETUP.md) |
+| Use Watch Key for Tesla | [KEY-EDITION.md](tesla-remote/docs/KEY-EDITION.md): 5-minute setup in the car |
+| Run my own Tesla Remote | [SETUP.md](tesla-remote/docs/SETUP.md) (about an hour, mostly clicking) |
+| Know how the Bluetooth key works, and its limits | [BLE.md](tesla-remote/docs/BLE.md) |
+| Know how it's kept safe | [SECURITY.md](tesla-remote/SECURITY.md): threats, defenses, review results |
+| Build, test, change or release the apps | [docs/DEVELOPING.md](docs/DEVELOPING.md) |
 | Run all tests (same as GitHub) | `make check` · [docs/testing.md](docs/testing.md) |
-| Review the watch UI | [docs/testing.md → Reviewing the watch UI](docs/testing.md#reviewing-the-watch-ui) |
-| Read logs | [tesla-remote/docs/LOGS.md](tesla-remote/docs/LOGS.md) |
-| Know what it costs | [tesla-remote/docs/COSTS.md](tesla-remote/docs/COSTS.md) (about $2.35/month) |
-| Use AWS for another project | [docs/aws.md](docs/aws.md) |
-| Start a new app | [docs/new-app.md](docs/new-app.md) |
-| Rules for AI agents / contributors | [CLAUDE.md](CLAUDE.md) |
+| Read logs, know the costs | [LOGS.md](tesla-remote/docs/LOGS.md) · [COSTS.md](tesla-remote/docs/COSTS.md) |
+| Use AWS for another project, start a new app | [docs/aws.md](docs/aws.md) · [docs/new-app.md](docs/new-app.md) |
+| Rules for contributors and AI agents | [CLAUDE.md](CLAUDE.md) |
 
-## Shared setup (once per computer)
+## Quick start for developers
 
-1. **Connect IQ SDK:** download *SDK Manager* from <https://developer.garmin.com/connect-iq/sdk/>. Sign in, install the latest SDK, and download the **Forerunner 970** device.
-2. **VS Code extension:** "Monkey C" by Garmin.
-3. **Developer tools:**
+Full guide: [docs/DEVELOPING.md](docs/DEVELOPING.md). The short version, on a Mac with Garmin's
+Connect IQ SDK (and its devices) and Java 21 installed:
 
-   ```bash
-   brew install go golangci-lint gitleaks pre-commit terraform
-   uv tool install checkov==3.4.11     # same version as CI (Homebrew's build skips some rules)
-   go install github.com/terraform-linters/tflint@v0.59.1
-   ```
-
-   Then the current AWS CLI (from AWS's official installer) and sign in:
-
-   ```bash
-   curl -fsSL https://awscli.amazonaws.com/v2/install.sh -o /tmp/aws-install.sh && bash /tmp/aws-install.sh
-   aws login --profile garmin
-   ```
-
-4. **Signing key** (one for all apps; **back it up in your password manager**: you need the same key to update an app):
-
-   ```bash
-   make devkey
-   ```
-
-5. **Commit checks:**
-
-   ```bash
-   make hooks
-   ```
+```bash
+make devkey                          # signing key (back it up)
+make hooks                           # commit checks
+make -C tesla-remote/watch sim-key   # Watch Key in the simulator, with a pretend car
+make check                           # every test, linter and scan (same as CI)
+```
 
 ## Layout
 
 ```
 garmin/
-  CLAUDE.md            rules for agents and contributors
-  Makefile             make check | hooks | devkey
-  scripts/check.sh     the test pipeline (local == GitHub Actions)
-  .github/workflows/   CI
-  docs/                repo-wide guides (AWS, testing, new app)
+  tesla-remote/        both Tesla apps
+    watch/             Monkey C: source/ (shared), source-phone/ (Tesla Remote), source-key/ (Watch Key)
+    server/            Go: API, worker, admin tool, attack tests (Tesla Remote)
+    infra/             Terraform for AWS (Tesla Remote)
+    docs/              setup, Bluetooth key, security, logs, costs, store images
+  docs/                repo-wide guides: developing, testing, AWS, new app
   platform/aws/        account-wide AWS: state bucket, audit trail, budget
+  scripts/check.sh     the test pipeline (local == GitHub Actions)
   shared/              reusable Monkey C code (when a 2nd app needs it)
-  tesla-remote/        the Tesla app (watch/ server/ infra/ docs/)
-  .developer_key       your signing key (git-ignored; back it up!)
+  CLAUDE.md            rules for contributors and agents
 ```

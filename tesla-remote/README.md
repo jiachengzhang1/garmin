@@ -11,6 +11,20 @@ Control your Tesla from your Garmin watch: see status, lock/unlock, warm up or d
 
 **Why a server?** Since 2024, Teslas only obey commands signed with a key the car trusts. A watch has no safe place for that key, so a small server you own keeps it and signs for you. It's "serverless" on AWS, so it costs about $0–2/month.
 
+## Two apps, one code base
+
+| | **Tesla Remote** (this README) | **Watch Key for Tesla** |
+|---|---|---|
+| For | Me (the owner) | Anyone with a Tesla and a Garmin watch |
+| What it does | Status, lock/unlock, climate, charging, Sentry, from anywhere; plus a Bluetooth key | Lock/unlock next to the car (Bluetooth key) |
+| Needs | Your own AWS server + a Tesla developer app ([SETUP](docs/SETUP.md)) | Nothing but the watch and the car's key card |
+| Internet | Through the phone | None |
+| Where | Private beta on the Connect IQ Store | Public on the Connect IQ Store |
+| Guide | below | [docs/KEY-EDITION.md](docs/KEY-EDITION.md) |
+
+Both are built from `watch/` (`monkey.jungle` and `key.jungle`) and share the Bluetooth key
+([docs/BLE.md](docs/BLE.md)). Developers: [../docs/DEVELOPING.md](../docs/DEVELOPING.md).
+
 ## What it looks like
 
 Forerunner 970 simulator, against the local pretend car:
@@ -48,13 +62,6 @@ Built-in safety:
 - Pressing twice sends one command.
 - A hold that finishes after the car's state changed does nothing, rather than the opposite action.
 - A request waits its turn instead of failing.
-
-## Sharing with friends: Watch Key for Tesla
-
-The same code also builds a separate, shareable app: **Watch Key for Tesla**, only the Bluetooth
-key (lock/unlock next to the car), with no server, no Tesla account and no internet permission.
-Each friend adds their own watch to their own car with its key card. See
-[docs/KEY-EDITION.md](docs/KEY-EDITION.md): `make -C watch key`, `make -C watch sim-key`.
 
 ## Folders
 
