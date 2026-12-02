@@ -77,7 +77,7 @@ class BleDebugView extends WatchUi.View {
         var cx = w / 2;
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.clear();
-        dc.setColor(Graphics.COLOR_BLUE, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(Screen.c(Graphics.COLOR_BLUE), Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, h * 0.1, Graphics.FONT_XTINY, BleUi.str(Rez.Strings.BtDebug), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
         if (_rows == null) {
@@ -102,11 +102,11 @@ class BleDebugView extends WatchUi.View {
         for (var i = 0; i < _visible && top + i < rows.size(); i++) {
             var row = rows[top + i];
             var head = row.length() >= 2 && "==".equals(row.substring(0, 2));
-            dc.setColor(head ? Graphics.COLOR_YELLOW : Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+            dc.setColor(Screen.c(head ? Graphics.COLOR_YELLOW : Graphics.COLOR_WHITE), Graphics.COLOR_TRANSPARENT);
             dc.drawText(x, y0 + i * lh, Graphics.FONT_XTINY, row, Graphics.TEXT_JUSTIFY_LEFT);
         }
         var last = top + _visible < rows.size() ? top + _visible : rows.size();
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(Screen.c(Graphics.COLOR_LT_GRAY), Graphics.COLOR_TRANSPARENT);
         var footer = last.toString() + "/" + rows.size().toString();
         if (Edition.PHONE) {
             // Also: how much is still waiting to go to the server (`make watch-log`).

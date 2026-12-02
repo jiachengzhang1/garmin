@@ -17,6 +17,7 @@ class KeyApp extends Application.AppBase {
     function getInitialView() as [WatchUi.Views] or [WatchUi.Views, WatchUi.InputDelegates] {
         _full = true;
         KeyVin.sync();
+        startAutopilot(); // (does nothing except in the device sweep's simulator build)
         var home = new KeyHomeView();
         return [home, new KeyHomeDelegate(home)];
     }
@@ -64,4 +65,9 @@ module KeyVin {
             BleKeyStore.forgetCar();
         }
     }
+}
+
+// Every build except the device sweep's autopilot build (see source-sim/Autopilot.mc).
+(:noautopilot)
+function startAutopilot() as Void {
 }

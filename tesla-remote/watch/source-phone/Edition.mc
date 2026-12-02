@@ -4,6 +4,8 @@ import Toybox.Lang;
 // through the phone, plus the Bluetooth key. See source-key/Edition.mc.
 module Edition {
     const PHONE = true;
+    // The owner's app keeps the Bluetooth debug log and scan test.
+    const DEBUG = true;
 
     // Unlock is allowed only if YOUR server says so (its feature switch).
     function unlockAllowed() as Boolean {

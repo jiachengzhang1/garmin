@@ -18,7 +18,7 @@ your phone. Set up once in the car with your key card.
 - Hold to unlock, only while you wear the watch
 - Tesla's own signed key protocol
 
-**For:** anyone with a Tesla and a Garmin watch · **Get it:** Connect IQ Store (in Garmin's review)
+**For:** anyone with a Tesla and one of [113 Garmin watches](tesla-remote/docs/KEY-EDITION.md#which-watches) · **Get it:** Connect IQ Store (in Garmin's review)
 **Guide:** [docs/KEY-EDITION.md](tesla-remote/docs/KEY-EDITION.md)
 
 </td>
@@ -69,8 +69,7 @@ speaks.
 
 Adding the key needs the car's **key card or key fob** tapped on the console, then Confirm on the
 car's screen. Keep the car's software up to date. Tried it on a car marked "should work"? Please
-open an issue saying whether it worked (and, if not, what the watch's *Bluetooth key → Debug log*
-showed). Sources: Tesla's [vehicle-command](https://github.com/teslamotors/vehicle-command) SDK and
+open an issue saying whether it worked (and, if not, what the watch said, and at which step). Sources: Tesla's [vehicle-command](https://github.com/teslamotors/vehicle-command) SDK and
 its [tesla-control](https://github.com/teslamotors/vehicle-command/blob/main/cmd/tesla-control/README.md)
 guide.
 

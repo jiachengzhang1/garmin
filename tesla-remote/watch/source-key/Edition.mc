@@ -6,6 +6,9 @@ import Toybox.WatchUi;
 // internet permission. See source-phone/Edition.mc.
 module Edition {
     const PHONE = false;
+    // No debug features in the public app: no Debug log or Scan test in the
+    // menu, and nothing recorded or printed (BleDebug does nothing).
+    const DEBUG = false;
 
     // Unlock can be switched off in the app settings (on by default). The
     // other unlock checks (hold, on the wrist) apply as well.

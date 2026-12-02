@@ -2,6 +2,30 @@
 
 Version numbers follow MAJOR.MINOR.PATCH.
 
+## 0.9.0 — 2026-12-01 (watch only)
+- Same screen work as Watch Key 1.1.0 (shared code): text never cut to nothing, two-line error
+  titles, safety tips fit, icons scale. Still only the Forerunner 970 for this app.
+- Setup says **key card or key fob**. Store cover now uses the app icon (red car).
+
+## Key edition 1.1.0 — 2026-12-01 (submitted to Garmin for review)
+- **113 Garmin watches** instead of the Forerunner 970 only (Connect IQ 3.1+ with Bluetooth for
+  apps): every one built, unit-tested and run through set up → check → read → lock → unlock
+  against the pretend car under its own memory limit (`make test-devices`, new; the simulator has
+  no real Bluetooth). Left out: watches whose Connect IQ has no Bluetooth module (fēnix 5/5S/5X,
+  Chronos, FR645/935, Venu Sq/Sq 2 non-Music, Descent Mk1, D2 Delta; an independent review caught
+  these, the sweep now checks), the 96 KB Instinct 2 family and Descent G1 (out of memory), and
+  vívoactive 3 (no elliptic-curve crypto).
+- **Screens for every shape:** colours map to white on black-and-white watches, layouts move
+  below the Instinct's sub-screen, a compact layout for screens up to 280 px, text never cut to
+  nothing, icons scale (`Screen` helper). Checked on Instinct E, Forerunner 55, Venu Sq, Venu X1,
+  Venu 2S, fēnix 6 and Forerunner 970 with the simulator autopilot's screen gallery.
+- **No debug features in the public app:** no Debug log or Scan test in its menu, nothing printed,
+  no debug log and no lock history kept (`Edition.DEBUG`, `Edition.PHONE`). Tesla Remote keeps them.
+- Small screens show "Watch asks? Choose Continue" while finding the car again (review fix).
+- Setup says **key card or key fob** (Model S/X and Cybertruck owners often use the fob).
+- The pretend car now answers in its own step, like a real car, so the simulator measures only
+  the watch's work (older watches' watchdog tripped on both together).
+
 ## Key edition 1.0.0 — 2026-12-01 (new app, not uploaded yet)
 **Watch Key for Tesla**, a shareable app built from the same code: only the Bluetooth key, for
 the wearer's own car. No server, no Tesla account, no internet permission (`manifest-key.xml`,

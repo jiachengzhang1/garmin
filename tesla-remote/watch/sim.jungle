@@ -5,3 +5,5 @@
 project.manifest = manifest.xml
 base.sourcePath = source;source-phone;source-sim;test
 base.resourcePath = resources/strings;resources/drawables;resources-phone/strings;resources/settings;resources-sim/properties
+# The device sweep's simulator autopilot (tools/test-devices.sh) is never in this build.
+base.excludeAnnotations = autopilot

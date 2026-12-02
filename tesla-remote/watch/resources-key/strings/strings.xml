@@ -15,5 +15,5 @@
     <string id="KeySetUpBtn">Set up key</string>
     <string id="KeyMoreHint">DOWN: more</string>
     <string id="KeyCheckVin">Check the VIN in settings.</string>
-    <string id="BtAllSet">Your watch is now a key for this car. Never leave your phone in the car.</string>
+    <string id="BtAllSet">Your watch is now this car's key. Don't leave your phone in it.</string>
 </strings>

@@ -143,7 +143,7 @@ class BleScanView extends WatchUi.View {
         var cx = w / 2;
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.clear();
-        dc.setColor(Graphics.COLOR_BLUE, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(Screen.c(Graphics.COLOR_BLUE), Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, h * 0.15, Graphics.FONT_SMALL, BleUi.str(Rez.Strings.BtScan), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         if (_noVin || _probe == null) {
             Draw.wrapped(dc, BleUi.str(Rez.Strings.BtErrNoVin), Graphics.FONT_XTINY, (h * 0.5).toNumber(), (w * 0.72).toNumber(), Graphics.COLOR_WHITE);
@@ -158,15 +158,15 @@ class BleScanView extends WatchUi.View {
         ];
         var y = h * 0.3;
         for (var i = 0; i < lines.size(); i++) {
-            dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+            dc.setColor(Screen.c(Graphics.COLOR_LT_GRAY), Graphics.COLOR_TRANSPARENT);
             dc.drawText(cx, y, Graphics.FONT_XTINY, lines[i][0] as String, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+            dc.setColor(Screen.c(Graphics.COLOR_WHITE), Graphics.COLOR_TRANSPARENT);
             dc.drawText(cx, y + h * 0.055, Graphics.FONT_TINY, lines[i][1] as String, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
             y += h * 0.125;
         }
         var foot = p.scanError ? BleUi.str(Rez.Strings.BtScanError)
             : (_left > 0 ? Lang.format(BleUi.str(Rez.Strings.BtScanLeft), [_left]) : BleUi.str(Rez.Strings.BtScanDone));
-        dc.setColor(p.scanError ? Graphics.COLOR_RED : Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(Screen.c(p.scanError ? Graphics.COLOR_RED : Graphics.COLOR_LT_GRAY), Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, h * 0.84, Graphics.FONT_XTINY, foot, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 }

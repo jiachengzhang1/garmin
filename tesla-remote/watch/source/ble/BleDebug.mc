@@ -36,6 +36,9 @@ module BleDebug {
 
     // Start a new section (one action), with the wall-clock time.
     function mark(title as String) as Void {
+        if (!Edition.DEBUG) {
+            return;
+        }
         _t0 = System.getTimer();
         var t = Gregorian.info(Time.now(), Time.FORMAT_SHORT);
         put("== " + title + " " + t.hour.format("%02d") + ":" + t.min.format("%02d") + ":" + t.sec.format("%02d"));
@@ -43,6 +46,9 @@ module BleDebug {
 
     // One step, stamped with seconds since the last mark.
     function add(msg as String) as Void {
+        if (!Edition.DEBUG) {
+            return;
+        }
         var s = (System.getTimer() - _t0) / 1000.0;
         put(s.format("%.1f") + " " + msg);
     }
@@ -54,6 +60,9 @@ module BleDebug {
     }
 
     function put(line as String) as Void {
+        if (!Edition.DEBUG) {
+            return; // public app: no debug log at all
+        }
         System.println("BLE " + line);
         var l = lines();
         l.add(line);

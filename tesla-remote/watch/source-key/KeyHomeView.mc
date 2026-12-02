@@ -184,11 +184,14 @@ class KeyHomeView extends WatchUi.View {
 
         // Ring: the hold-to-confirm progress while START is held.
         if (hold.isHolding() || hold.progress > 0.0) {
-            Draw.ring(dc, hold.progress, Graphics.COLOR_ORANGE, 16);
+            Draw.ring(dc, hold.progress, Graphics.COLOR_ORANGE, Screen.px(dc, 16));
         }
 
-        // Top: this is a Bluetooth key.
-        Draw.route(dc, cx, (h * 0.13).toNumber(), WatchUi.loadResource(Rez.Strings.BtKey) as String, true, Graphics.COLOR_BLUE);
+        // Top: this is a Bluetooth key. (Not on watches with a sub-screen
+        // window up there: everything else moves below it instead.)
+        if (Screen.top() == 0) {
+            Draw.route(dc, cx, Screen.y(dc, 0.13), WatchUi.loadResource(Rez.Strings.BtKey) as String, true, Graphics.COLOR_BLUE);
+        }
 
         // Lock state: big padlock word, or "unknown".
         var locked = isLocked();
@@ -196,13 +199,20 @@ class KeyHomeView extends WatchUi.View {
         if (st == :act && locked != null) {
             var c = locked ? Graphics.COLOR_GREEN : Graphics.COLOR_ORANGE;
             var word = WatchUi.loadResource(locked ? Rez.Strings.Locked : Rez.Strings.Unlocked) as String;
-            var tw = dc.getTextWidthInPixels(word, Graphics.FONT_MEDIUM);
-            Draw.padlock(dc, cx - tw / 2 - 18, (h * 0.36).toNumber(), locked, c);
-            dc.setColor(c, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx + 12, h * 0.36, Graphics.FONT_MEDIUM, word, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+            // Medium font, or small if that doesn't fit beside the padlock.
+            var font = Graphics.FONT_MEDIUM;
+            var tw = dc.getTextWidthInPixels(word, font);
+            if (tw + 36 > w * 0.7) {
+                font = Graphics.FONT_SMALL;
+                tw = dc.getTextWidthInPixels(word, font);
+            }
+            var ly = Screen.y(dc, 0.36);
+            Draw.padlock(dc, cx - tw / 2 - 18, ly, locked, c);
+            dc.setColor(Screen.c(c), Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx + 12, ly, font, word, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         } else if (st == :act) {
-            dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, h * 0.36, Graphics.FONT_SMALL, WatchUi.loadResource(Rez.Strings.KeyUnknown) as String,
+            dc.setColor(Screen.c(Graphics.COLOR_LT_GRAY), Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, Screen.y(dc, 0.36), Graphics.FONT_SMALL, WatchUi.loadResource(Rez.Strings.KeyUnknown) as String,
                 Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         }
 
@@ -211,9 +221,9 @@ class KeyHomeView extends WatchUi.View {
         var infoColor = message != null ? (_msgGood ? Graphics.COLOR_GREEN : Graphics.COLOR_RED) : Graphics.COLOR_LT_GRAY;
         // (Without a lock state to show, the text gets the space above too.)
         var tall = st != :act;
-        var fitted = Graphics.fitTextToArea(info, Graphics.FONT_XTINY, (w * 0.8).toNumber(), (h * (tall ? 0.34 : 0.17)).toNumber(), true);
-        dc.setColor(infoColor, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * (tall ? 0.44 : 0.56), Graphics.FONT_XTINY, fitted, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        var fitted = Screen.fit(dc, info, Graphics.FONT_XTINY, (w * 0.8).toNumber(), ((h - Screen.top()) * (tall ? 0.34 : 0.17)).toNumber());
+        dc.setColor(Screen.c(infoColor), Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, Screen.y(dc, tall ? 0.44 : 0.56), Graphics.FONT_XTINY, fitted, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
         // The one big button.
         var label;
@@ -238,15 +248,25 @@ class KeyHomeView extends WatchUi.View {
             fill = Graphics.COLOR_GREEN;
         }
         var bw = (w * 0.66).toNumber();
-        var bh = (h * 0.11).toNumber();
-        var by = (h * 0.715).toNumber();
-        dc.setColor(fill, Graphics.COLOR_TRANSPARENT);
-        dc.fillRoundedRectangle(cx - bw / 2, by, bw, bh, bh / 2);
+        var bh = ((h - Screen.top()) * 0.11).toNumber();
+        if (bh < dc.getFontHeight(Graphics.FONT_XTINY) + 4) {
+            bh = dc.getFontHeight(Graphics.FONT_XTINY) + 4;
+        }
+        var by = Screen.y(dc, 0.715);
         var grey = fill == Graphics.COLOR_DK_GRAY;
+        dc.setColor(Screen.c(fill), Graphics.COLOR_TRANSPARENT);
+        if (grey && Screen.mono()) {
+            // Black-and-white screen: a greyed-out button is just an outline.
+            dc.setPenWidth(2);
+            dc.drawRoundedRectangle(cx - bw / 2, by, bw, bh, bh / 2);
+            dc.setPenWidth(1);
+        } else {
+            dc.fillRoundedRectangle(cx - bw / 2, by, bw, bh, bh / 2);
+        }
         if (st == :act && !hold.isHolding() && !grey) {
             Draw.route(dc, cx, by + bh / 2, label, true, Graphics.COLOR_BLACK);
         } else {
-            dc.setColor(grey ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+            dc.setColor(grey ? Screen.c(Graphics.COLOR_LT_GRAY) : Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
             dc.drawText(cx, by + bh / 2, Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         }
     }

@@ -25,6 +25,7 @@ class PretendCarLink {
     private var _open as Boolean = false;
     private var _timer as Later or Null = null;
     private var _outbox as Array<ByteArray> = [];
+    private var _inbox as Array<ByteArray> = [];
     private var _onSent as LinkReady or Null = null;
 
     function initialize(onReady as LinkReady, onMessage as LinkMessage, onError as LinkError) {
@@ -38,19 +39,33 @@ class PretendCarLink {
     }
 
     function onFound() as Void {
+        _inbox = [] as Array<ByteArray>; // (a fresh link: nothing left over from the last one)
         _timer = null;
         if (_open) {
             _onReady.invoke();
         }
     }
 
+    // The car works on a message in its own step (as a real car does, on its
+    // own chip): the watch's crypto and the car's never add up in one watch
+    // event, or slower watches' watchdog would trip on the car's share.
     function send(message as ByteArray) as Void {
         if (!_open) {
             return;
         }
-        var reply = pretendCar().handle(message);
-        if (reply != null) {
-            _outbox.add(reply as ByteArray);
+        _inbox.add(message);
+        after(REPLY_MS, method(:carTurn));
+    }
+
+    function carTurn() as Void {
+        _timer = null;
+        while (_open && _inbox.size() > 0) {
+            var m = _inbox[0];
+            _inbox = _inbox.slice(1, null);
+            var reply = pretendCar().handle(m);
+            if (reply != null) {
+                _outbox.add(reply as ByteArray);
+            }
         }
         after(REPLY_MS, method(:deliver));
     }

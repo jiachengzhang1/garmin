@@ -137,8 +137,10 @@ module BleUi {
             m.addItem(new WatchUi.MenuItem(str(Rez.Strings.BtSetUp), str(Rez.Strings.BtSetUpSub), :setup, null));
         }
         m.addItem(new WatchUi.MenuItem(str(Rez.Strings.BtSafety), null, :safety, null));
-        m.addItem(new WatchUi.MenuItem(str(Rez.Strings.BtScan), str(Rez.Strings.BtScanSub), :scan, null));
-        m.addItem(new WatchUi.MenuItem(str(Rez.Strings.BtDebug), str(Rez.Strings.BtDebugSub), :debug, null));
+        if (Edition.DEBUG) { // (not in the public app)
+            m.addItem(new WatchUi.MenuItem(str(Rez.Strings.BtScan), str(Rez.Strings.BtScanSub), :scan, null));
+            m.addItem(new WatchUi.MenuItem(str(Rez.Strings.BtDebug), str(Rez.Strings.BtDebugSub), :debug, null));
+        }
         if (TeslaKey.exists()) {
             m.addItem(new WatchUi.MenuItem(str(Rez.Strings.BtRemove), str(Rez.Strings.BtRemoveSub), :forget, null));
         }
@@ -252,15 +254,28 @@ class InfoView extends WatchUi.View {
 
     function onUpdate(dc as Graphics.Dc) as Void {
         var w = dc.getWidth();
-        var h = dc.getHeight();
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.clear();
-        if (_phoneIcon) {
-            Draw.bigPhone(dc, w / 2, (h * 0.24).toNumber(), true);
+        var room = dc.getHeight() - Screen.top();
+        if (room < Screen.COMPACT) {
+            // Small space: a one-line title, and the rest of the screen for the text.
+            var mid = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
+            dc.setColor(Screen.c(_phoneIcon ? Graphics.COLOR_ORANGE : Graphics.COLOR_BLUE), Graphics.COLOR_TRANSPARENT);
+            dc.drawText(w / 2, Screen.y(dc, Screen.top() == 0 ? 0.13 : 0.08), Graphics.FONT_XTINY, _title, mid);
+            dc.setColor(Screen.c(Graphics.COLOR_WHITE), Graphics.COLOR_TRANSPARENT);
+            dc.drawText(w / 2, Screen.y(dc, 0.57), Graphics.FONT_XTINY,
+                Screen.fit(dc, _body, Graphics.FONT_XTINY, (w * 0.94).toNumber(), (room * 0.86).toNumber()), mid);
+            return;
         }
-        dc.setColor(_phoneIcon ? Graphics.COLOR_ORANGE : Graphics.COLOR_BLUE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(w / 2, _phoneIcon ? h * 0.44 : h * 0.2, Graphics.FONT_SMALL, _title, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        Draw.wrapped(dc, _body, Graphics.FONT_XTINY, (_phoneIcon ? h * 0.66 : h * 0.55).toNumber(), (w * 0.72).toNumber(), Graphics.COLOR_WHITE);
+        if (_phoneIcon) {
+            Draw.bigPhone(dc, w / 2, Screen.y(dc, 0.24), true);
+        }
+        dc.setColor(Screen.c(_phoneIcon ? Graphics.COLOR_ORANGE : Graphics.COLOR_BLUE), Graphics.COLOR_TRANSPARENT);
+        dc.drawText(w / 2, Screen.y(dc, _phoneIcon ? 0.44 : 0.2), Graphics.FONT_SMALL, _title, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        var bodyH = (dc.getHeight() * (_phoneIcon ? 0.3 : 0.48)).toNumber();
+        dc.setColor(Screen.c(Graphics.COLOR_WHITE), Graphics.COLOR_TRANSPARENT);
+        dc.drawText(w / 2, Screen.y(dc, _phoneIcon ? 0.68 : 0.58), Graphics.FONT_XTINY,
+            Screen.fit(dc, _body, Graphics.FONT_XTINY, (w * 0.76).toNumber(), bodyH), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 }
 
@@ -303,7 +318,9 @@ class BleRunner {
             // The command is on its way: from now on the car may do it, whatever
             // happens next. Logged now, so even an unconfirmed unlock is reported.
             _sent = true;
-            _logAt = BleLog.add(_action, "sent");
+            if (Edition.PHONE) { // (the public app keeps no history: nothing to report it to)
+                _logAt = BleLog.add(_action, "sent");
+            }
         }
         if (!_cancelled) {
             _view.setStep(step == :finding ? ProgressView.STEP_FINDING : ProgressView.STEP_TALKING, null);
@@ -324,7 +341,9 @@ class BleRunner {
         if (ok) {
             Cache.setLocked(_action == :lock, true); // the car confirmed it (signed reply)
             BleKeyStore.autoReadOk();
-            BleLog.markOk(_logAt, _action);    // reported to your server when the phone is back
+            if (Edition.PHONE) {
+                BleLog.markOk(_logAt, _action);    // reported to your server when the phone is back
+            }
         } else if (_sent && !BleUi.signedRefusal(code)) {
             // Sent, but no signed answer. It may or may not have happened: say so.
             // (A refusal the car SIGNED is shown as it is: it didn't happen.)
@@ -531,8 +550,13 @@ class BleSetupView extends WatchUi.View {
         var cx = w / 2;
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.clear();
-        dc.setColor(Graphics.COLOR_BLUE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.17, Graphics.FONT_SMALL, BleUi.str(Rez.Strings.BtKey), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        // Small space (e.g. Instinct, below its sub-screen): no title or icon,
+        // so the instructions get the room and are never cut short.
+        var compact = h - Screen.top() < Screen.COMPACT;
+        if (!compact) {
+            dc.setColor(Screen.c(Graphics.COLOR_BLUE), Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, Screen.y(dc, 0.17), Graphics.FONT_SMALL, BleUi.str(Rez.Strings.BtKey), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        }
 
         var body = "";
         var hint = "";
@@ -546,19 +570,30 @@ class BleSetupView extends WatchUi.View {
             body = BleUi.str(Rez.Strings.BtTapCard);
             hint = BleUi.str(Rez.Strings.BtTapHint);
         } else if (state == READY) {
-            Draw.checkMark(dc, cx, (h * 0.4).toNumber(), 34);
+            if (!compact) {
+                Draw.checkMark(dc, cx, Screen.y(dc, 0.4), Screen.px(dc, 34));
+            }
             body = BleUi.str(Rez.Strings.BtAllSet);
             hint = BleUi.str(Rez.Strings.BtDoneHint);
         } else {
-            Draw.cross(dc, cx, (h * 0.33).toNumber(), 24);
+            if (!compact) {
+                Draw.cross(dc, cx, Screen.y(dc, 0.33), Screen.px(dc, 24));
+            }
             body = _note;
             hint = BleUi.str(Rez.Strings.SetupRetry);
         }
-        var bodyY = state == READY ? h * 0.6 : (state == FAILED ? h * 0.52 : h * 0.45);
-        Draw.wrapped(dc, body, Graphics.FONT_XTINY, bodyY.toNumber(), (w * 0.74).toNumber(), Graphics.COLOR_WHITE);
-        var fitted = Graphics.fitTextToArea(hint, Graphics.FONT_XTINY, (w * 0.62).toNumber(), (h * 0.14).toNumber(), true);
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.82, Graphics.FONT_XTINY, fitted, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        var room = h - Screen.top();
+        if (compact) {
+            var b = Screen.fit(dc, body, Graphics.FONT_XTINY, (w * 0.92).toNumber(), (room * 0.66).toNumber());
+            dc.setColor(Screen.c(Graphics.COLOR_WHITE), Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, Screen.y(dc, 0.36), Graphics.FONT_XTINY, b, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        } else {
+            var bodyY = Screen.y(dc, state == READY ? 0.6 : (state == FAILED ? 0.52 : 0.45));
+            Draw.wrapped(dc, body, Graphics.FONT_XTINY, bodyY.toNumber(), (w * 0.74).toNumber(), Graphics.COLOR_WHITE);
+        }
+        var fitted = Screen.fit(dc, hint, Graphics.FONT_XTINY, (w * (compact ? 0.8 : 0.62)).toNumber(), (room * (compact ? 0.3 : 0.14)).toNumber());
+        dc.setColor(Screen.c(Graphics.COLOR_LT_GRAY), Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, Screen.y(dc, compact ? 0.84 : 0.82), Graphics.FONT_XTINY, fitted, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 }
 

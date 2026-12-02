@@ -23,6 +23,29 @@ Bluetooth key protocol, so they should all work; only the Model 3 is tested so f
 X made before 2021 don't support it.** Details and sources:
 [README → Which Teslas?](../../README.md#which-teslas)
 
+## Which watches
+
+**113 Garmin watches**: those whose Connect IQ (3.1 or newer) lets apps use Bluetooth. Each was
+built and, in Garmin's simulator, ran the whole key flow (set up, check, read, lock, unlock)
+against a **pretend car** under its own memory limit (`make test-devices`). The simulator has no
+real Bluetooth, so that proves the app fits and runs, not the radio link. Screens were checked
+on 7 representative watches of each shape and size: round 208–454 px, rectangular (Venu Sq,
+Venu X1) and black-and-white (Instinct E). Only the Forerunner 970 has been used at a real car.
+
+| Family | Models |
+|---|---|
+| Forerunner | 55, 70, 165, 170, 245, 255, 265, 570, 645 Music, 745, 945, 955, 965, 970 (incl. Music/LTE/S) |
+| fēnix / epix / quatix / tactix | fēnix 5 Plus/5S Plus/5X Plus, 6, 7, 8, 9 (all sizes, Pro, Solar), fēnix E; epix (Gen 2), epix Pro |
+| Venu / vívoactive | Venu (incl. Mercedes-Benz), Venu 2/2 Plus/2S, 3/3S, 4, Sq Music, Sq 2 Music, X1; vívoactive 3 Music, 4, 4S, 5, 6 |
+| Instinct | Instinct 3 (AMOLED and Solar), Instinct Crossover AMOLED, Instinct E |
+| Outdoor & specialist | Enduro, Enduro 3, 4; MARQ (all gens); Descent Mk2, Mk3, G2; D2 Air, Mach; Approach S50, S70, S72; Legacy Hero/Saga editions |
+
+Exact list: `watch/manifest-key.xml`. **Not supported:**
+- no Bluetooth for apps: fēnix 5/5S/5X, fēnix Chronos, Forerunner 645 and 935, Venu Sq and Sq 2
+  (non-Music), Descent Mk1, D2 Delta;
+- not enough memory: the 96 KB black-and-white Instinct 2/2S/2X, Instinct Crossover and Descent G1;
+- no elliptic-curve crypto: vívoactive 3 (non-Music).
+
 ## For a friend: set it up once (5 minutes, in the car)
 
 1. Install **Watch Key for Tesla** from the Connect IQ Store.
@@ -44,7 +67,7 @@ The car lists the watch as an "Unknown" key (Controls → Locks). That's normal.
 | Home, car locked | **Hold START** (~1 s) | Press and hold | Unlock (needs the watch on your wrist) |
 | Home, car unlocked or unknown | Press **START** | Tap | Lock |
 | Home | **UP** | Swipe down | Read the car's lock state again |
-| Home | **DOWN** | Swipe up | Bluetooth key menu: Lock, Unlock, Check, Safety tips, Scan test, Debug log, Remove |
+| Home | **DOWN** | Swipe up | Bluetooth key menu: Lock, Unlock, Check, Safety tips, Remove |
 
 Opening the app reads the car's lock state over Bluetooth (read-only: it never wakes or unlocks
 the car). After a lock or unlock the app closes itself. Settings (Garmin Connect): **Allow unlock**
@@ -65,8 +88,8 @@ leaves it; adding it needs the key card tapped inside the car and Confirm on its
 command is signed, counted and expires within seconds; after setup the watch only talks to the
 car whose key it saw during setup. Differences:
 
-- No server: Bluetooth locks/unlocks are **not** reported or emailed anywhere, and the debug log
-  stays on the watch. The kill switch is deleting the key in the car.
+- No server: Bluetooth locks/unlocks are **not** reported or emailed anywhere. The public app has
+  no debug log, scan test or lock history: it keeps only its key, the car's key and the lock state. The kill switch is deleting the key in the car.
 - Unlock can be turned off in the settings (*Allow unlock*); there's no server switch.
 - The VIN is not a secret (it's printed on the car); Garmin Connect stores it with the settings.
 
@@ -117,7 +140,7 @@ Safety:
 
 Cars: Model 3, Model Y, Model S and X from 2021, and Cybertruck (tested on Model 3). Model S and X made before 2021 are not supported.
 
-Works on Garmin watches with Bluetooth and Connect IQ 3.1 or newer: see Compatible Devices. Not on the black-and-white Instinct 2 family (not enough memory).
+Works on 113 Garmin watches with Bluetooth for apps: Forerunner, fenix, epix, Venu, vivoactive, Instinct 3 and E, Enduro, MARQ, Descent, D2, Approach (see Compatible Devices).
 
 Not made by or affiliated with Tesla, Inc.
 ```
@@ -125,5 +148,5 @@ Not made by or affiliated with Tesla, Inc.
 **What's New** (for the version that adds watches):
 
 ```text
-Now works on many more Garmin watches (Forerunner, fenix, epix, Venu, vivoactive, MARQ, Enduro, Descent, Approach, D2 and more), with screens laid out for each.
+Now works on 113 Garmin watches (Forerunner, fenix, epix, Venu, vivoactive, Instinct 3 and E, MARQ, Enduro, Descent, Approach, D2), with screens laid out for each, including black-and-white ones. Setup now mentions the key fob too.
 ```

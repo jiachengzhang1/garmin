@@ -30,7 +30,7 @@ class HoldConfirmView extends WatchUi.View {
     function onUpdate(dc as Graphics.Dc) as Void {
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.clear();
-        Draw.ring(dc, hold.progress, Graphics.COLOR_ORANGE, 16);
+        Draw.ring(dc, hold.progress, Graphics.COLOR_ORANGE, Screen.px(dc, 16));
         Draw.wrapped(dc, _label, Graphics.FONT_MEDIUM, dc.getHeight() / 2, (dc.getWidth() * 0.7).toNumber(), Graphics.COLOR_WHITE);
     }
 }

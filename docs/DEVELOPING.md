@@ -63,13 +63,22 @@ All under `tesla-remote/watch/`:
 | `source-sim/` | Pretend car (speaks the real protocol) + the sweep's autopilot | simulator builds only |
 | `test/`, `test-key/` | Unit tests (Tesla Remote / Watch Key) | test builds |
 | `resources/` | Shared strings, icon | both |
-| `resources-phone/`, `resources-key/` | Each app's name, settings and its own texts | one each |
+| `resources-phone/`, `resources-key/` | Each app's name, settings and its own texts (texts only Tesla Remote uses go in `resources-phone/strings`: the public package is ~90 KB per watch and must stay under the 10.4 MB browser upload limit) | one each |
 | `resources-sim/`, `resources-key-sim/` | Simulator presets (local server, made-up test VIN) | simulator |
 | `tools/` | Device sweep, run-as-another-watch, icon generator | — |
 
 Rules: all UI text in `resources/strings`; black backgrounds; use `Later` (one shared timer),
-never `Timer.Timer`; colours through `Screen.c()` and positions through `Screen.y()` so every
-screen shape works; strict type checking (`-l 3`). Full list: [CLAUDE.md](../CLAUDE.md).
+never `Timer.Timer`; strict type checking (`-l 3`). Full list: [CLAUDE.md](../CLAUDE.md).
+
+**One layout for 113+ screens** (`source/Screen.mc`):
+
+| Use | Why |
+|---|---|
+| `Screen.c(colour)` for every foreground colour | black-and-white watches (Instinct): any colour becomes white |
+| `Screen.y(dc, 0.4)` for positions | keeps everything below the Instinct's sub-screen window |
+| `Screen.fit(dc, text, font, w, h)` for any text that can wrap | never cut to nothing on small screens |
+| a compact layout when `h - Screen.top() < Screen.COMPACT` | screens up to 280 px: one-line headers, small font, text gets the room |
+| `Screen.px(dc, n)` for sizes designed at 454 px | icons and spinners scale |
 
 ## 3. Build and try it
 
@@ -103,6 +112,11 @@ Simulator settings (once): *Settings → Glance Launch Mode → Launch in Normal
 
 **As another watch:** `tools/sim-device.sh venu3` (after one `make test-devices` run).
 
+**Every screen on one watch, no clicking:** the sweep's autopilot build (`bin/devtest/<id>-auto.prg`,
+made by `tools/test-devices.sh <id>`) runs set up → lock → unlock against the pretend car, then shows
+each other screen for 4 s (set up, key card, all set, sending, done, failed, safety tips):
+`monkeydo bin/devtest/<id>-auto.prg <id>`. The log prints `AUTOPILOT …` and `GALLERY n`.
+
 ## 4. Test
 
 ```bash
@@ -118,11 +132,15 @@ unlock against the pretend car) under that watch's memory limit. Results with pe
 
 ## 5. Add a watch to Watch Key for Tesla
 
-1. `tools/test-devices.sh <device-id>` must say `PASS` (it reports peak memory; keep 20 KB+ spare).
-2. Look at its screens: `tools/sim-device.sh <device-id>` (home, set up, menu, lock).
-3. Add `<iq:product id="<device-id>"/>` to `manifest-key.xml`. If it runs an older Connect IQ
+1. Its Connect IQ must let apps use Bluetooth (`Toybox_BluetoothLowEnergy` in the SDK's
+   `Devices/<id>/<id>.api.debug.xml`; the sweep only picks those). The simulator uses a pretend car,
+   so it can't catch a watch without Bluetooth by itself.
+2. `tools/test-devices.sh <device-id>` must say `PASS` (it reports peak memory; keep 20 KB+ spare;
+   the tightest today are the 123 KB watches at about 96 KB).
+3. Look at its screens: `tools/sim-device.sh <device-id>`, or the autopilot's screen gallery.
+4. Add `<iq:product id="<device-id>"/>` to `manifest-key.xml`. If it runs an older Connect IQ
    than `minApiLevel`, lower that too (3.1.0 is the floor: Bluetooth).
-4. `make check`, then release a new version.
+5. `make check`, then release a new version.
 
 ## 6. Release
 

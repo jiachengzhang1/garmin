@@ -126,46 +126,51 @@ class ProgressView extends WatchUi.View {
         var w = dc.getWidth();
         var h = dc.getHeight();
         var cx = w / 2;
-        var cy = h / 2;
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.clear();
+        if (h - Screen.top() < Screen.COMPACT) {
+            drawCompact(dc);
+            return;
+        }
 
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.2, Graphics.FONT_SMALL, _title, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.setColor(Screen.c(Graphics.COLOR_LT_GRAY), Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, Screen.y(dc, 0.2), Graphics.FONT_SMALL, _title, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         if (_route != null) {
             var ble = _route == :ble;
-            Draw.route(dc, cx, (h * 0.29).toNumber(), WatchUi.loadResource(ble ? Rez.Strings.ViaBt : Rez.Strings.ViaPhone) as String,
+            Draw.route(dc, cx, Screen.y(dc, 0.29), WatchUi.loadResource(ble ? Rez.Strings.ViaBt : Rez.Strings.ViaPhone) as String,
                 ble, ble ? Graphics.COLOR_BLUE : Graphics.COLOR_WHITE);
         }
 
         if (_step == STEP_DONE) {
-            Draw.checkMark(dc, cx, cy - 10, 40);
-            dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, h * 0.7, Graphics.FONT_MEDIUM, WatchUi.loadResource(Rez.Strings.Done) as String, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+            Draw.checkMark(dc, cx, Screen.y(dc, 0.48), Screen.px(dc, 40));
+            dc.setColor(Screen.c(Graphics.COLOR_GREEN), Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, Screen.y(dc, 0.7), Graphics.FONT_MEDIUM, WatchUi.loadResource(Rez.Strings.Done) as String, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
             return;
         }
         if (_step == STEP_FAILED) {
             // Icon (phone or ✗), the problem, then what to do about it.
             if (_phoneIcon) {
-                Draw.bigPhone(dc, cx, (h * 0.4).toNumber(), true);
+                Draw.bigPhone(dc, cx, Screen.y(dc, 0.4), true);
             } else {
-                Draw.cross(dc, cx, (h * 0.4).toNumber(), 26);
+                Draw.cross(dc, cx, Screen.y(dc, 0.4), Screen.px(dc, 26));
             }
-            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-            var title = Graphics.fitTextToArea(_msg != null ? _msg as String : "", Graphics.FONT_SMALL, (w * 0.8).toNumber(), (h * 0.12).toNumber(), true);
-            dc.drawText(cx, h * 0.6, Graphics.FONT_SMALL, title, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+            dc.setColor(Screen.c(Graphics.COLOR_WHITE), Graphics.COLOR_TRANSPARENT);
+            // Up to two lines for the problem.
+            var title = Screen.fit(dc, _msg != null ? _msg as String : "", Graphics.FONT_SMALL, (w * 0.8).toNumber(),
+                (dc.getFontHeight(Graphics.FONT_SMALL) * 2.3).toNumber());
+            dc.drawText(cx, Screen.y(dc, 0.59), Graphics.FONT_SMALL, title, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
             if (_hint != null) {
-                var hint = Graphics.fitTextToArea(_hint as String, Graphics.FONT_XTINY, (w * 0.66).toNumber(), (h * 0.17).toNumber(), true);
-                dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-                dc.drawText(cx, h * 0.76, Graphics.FONT_XTINY, hint, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+                var hint = Screen.fit(dc, _hint as String, Graphics.FONT_XTINY, (w * 0.66).toNumber(), (h * 0.17).toNumber());
+                dc.setColor(Screen.c(Graphics.COLOR_LT_GRAY), Graphics.COLOR_TRANSPARENT);
+                dc.drawText(cx, Screen.y(dc, 0.79), Graphics.FONT_XTINY, hint, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
             }
             return;
         }
 
         // Spinner arc while working.
-        dc.setPenWidth(10);
-        dc.setColor(Graphics.COLOR_BLUE, Graphics.COLOR_TRANSPARENT);
-        dc.drawArc(cx, cy, 60, Graphics.ARC_CLOCKWISE, 90 - _angle, 90 - _angle - 90);
+        dc.setPenWidth(Screen.px(dc, 10) < 3 ? 3 : Screen.px(dc, 10));
+        dc.setColor(Screen.c(Graphics.COLOR_BLUE), Graphics.COLOR_TRANSPARENT);
+        dc.drawArc(cx, Screen.y(dc, 0.47), Screen.px(dc, 60), Graphics.ARC_CLOCKWISE, 90 - _angle, 90 - _angle - 90);
         dc.setPenWidth(1);
 
         var text = Rez.Strings.Sending;
@@ -179,12 +184,67 @@ class ProgressView extends WatchUi.View {
             text = Rez.Strings.BtFinding;
             subId = Rez.Strings.BtFindingSub;
         }
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.72, Graphics.FONT_SMALL, WatchUi.loadResource(text) as String, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.setColor(Screen.c(Graphics.COLOR_WHITE), Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, Screen.y(dc, 0.72), Graphics.FONT_SMALL, WatchUi.loadResource(text) as String, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         var sub = _note != null ? _note as String : WatchUi.loadResource(subId) as String;
-        dc.setColor(_note != null ? Graphics.COLOR_ORANGE : Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        var fitted = Graphics.fitTextToArea(sub, Graphics.FONT_XTINY, (w * 0.7).toNumber(), (h * 0.1).toNumber(), true);
-        dc.drawText(cx, h * 0.82, Graphics.FONT_XTINY, fitted, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.setColor(Screen.c(_note != null ? Graphics.COLOR_ORANGE : Graphics.COLOR_LT_GRAY), Graphics.COLOR_TRANSPARENT);
+        var fitted = Screen.fit(dc, sub, Graphics.FONT_XTINY, (w * 0.7).toNumber(), (h * 0.1).toNumber());
+        dc.drawText(cx, Screen.y(dc, 0.82), Graphics.FONT_XTINY, fitted, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+    // Small space (e.g. Instinct, below its sub-screen): one header line
+    // (the way's icon + title), then a small spinner, check or problem, all in
+    // the small font, so nothing overlaps or gets cut.
+    private function drawCompact(dc as Graphics.Dc) as Void {
+        var w = dc.getWidth();
+        var cx = w / 2;
+        var room = dc.getHeight() - Screen.top();
+        var f = Graphics.FONT_XTINY;
+        var mid = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
+        var headY = Screen.y(dc, Screen.top() == 0 ? 0.13 : 0.08); // (round screens are narrow at the top)
+        if (_route != null) {
+            Draw.route(dc, cx, headY, _title, _route == :ble, Graphics.COLOR_LT_GRAY);
+        } else {
+            dc.setColor(Screen.c(Graphics.COLOR_LT_GRAY), Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, headY, f, _title, mid);
+        }
+        if (_step == STEP_DONE) {
+            Draw.checkMark(dc, cx, Screen.y(dc, 0.42), (room * 0.13).toNumber());
+            dc.setColor(Screen.c(Graphics.COLOR_GREEN), Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, Screen.y(dc, 0.8), Graphics.FONT_SMALL, WatchUi.loadResource(Rez.Strings.Done) as String, mid);
+            return;
+        }
+        if (_step == STEP_FAILED) {
+            dc.setColor(Screen.c(Graphics.COLOR_WHITE), Graphics.COLOR_TRANSPARENT);
+            // Two lines each for the problem and what to do.
+            var two = (dc.getFontHeight(f) * 2.3).toNumber(); // (two lines need a little more than 2 font heights)
+            // (Round screens are narrow near the top: start lower and narrower there.)
+            var round = Screen.top() == 0;
+            var yMsg = Screen.y(dc, round ? 0.22 : 0.13) + two / 2;
+            dc.drawText(cx, yMsg, f, Screen.fit(dc, _msg != null ? _msg as String : "", f, (w * (round ? 0.8 : 0.92)).toNumber(), two), mid);
+            if (_hint != null) {
+                dc.setColor(Screen.c(Graphics.COLOR_LT_GRAY), Graphics.COLOR_TRANSPARENT);
+                dc.drawText(cx, yMsg + two + 2, f, Screen.fit(dc, _hint as String, f, (w * 0.88).toNumber(), two), mid);
+            }
+            return;
+        }
+        dc.setPenWidth(3);
+        dc.setColor(Screen.c(Graphics.COLOR_BLUE), Graphics.COLOR_TRANSPARENT);
+        dc.drawArc(cx, Screen.y(dc, 0.38), (room * 0.15).toNumber(), Graphics.ARC_CLOCKWISE, 90 - _angle, 90 - _angle - 90);
+        dc.setPenWidth(1);
+        var text = _step == STEP_WAKING ? Rez.Strings.Waking : (_step == STEP_TALKING ? Rez.Strings.Talking :
+            (_step == STEP_FINDING ? Rez.Strings.BtFinding : Rez.Strings.Sending));
+        dc.setColor(Screen.c(Graphics.COLOR_WHITE), Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, Screen.y(dc, 0.68), f, WatchUi.loadResource(text) as String, mid);
+        // A note (orange), else the step's own hint where it matters: while
+        // finding the car, "Watch asks? Choose Continue".
+        var sub = _note;
+        if (sub == null && (_step == STEP_FINDING || _step == STEP_WAKING)) {
+            sub = WatchUi.loadResource(_step == STEP_FINDING ? Rez.Strings.BtFindingSub : Rez.Strings.WakingSub) as String;
+        }
+        if (sub != null) {
+            dc.setColor(Screen.c(_note != null ? Graphics.COLOR_ORANGE : Graphics.COLOR_LT_GRAY), Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, Screen.y(dc, 0.88), f, Screen.fit(dc, sub as String, f, (w * 0.85).toNumber(), (room * 0.2).toNumber()), mid);
+        }
     }
 }
 

@@ -14,11 +14,11 @@ class TeslaGlanceView extends WatchUi.GlanceView {
     function onUpdate(dc as Graphics.Dc) as Void {
         var st = Cache.load();
         var h = dc.getHeight();
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(Screen.c(Graphics.COLOR_WHITE), Graphics.COLOR_TRANSPARENT);
         dc.drawText(0, h * 0.28, Graphics.FONT_GLANCE, WatchUi.loadResource(Rez.Strings.AppName) as String,
                     Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         if (st == null) {
-            dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+            dc.setColor(Screen.c(Graphics.COLOR_LT_GRAY), Graphics.COLOR_TRANSPARENT);
             dc.drawText(0, h * 0.72, Graphics.FONT_GLANCE, WatchUi.loadResource(Rez.Strings.GlanceNoData) as String,
                         Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
             return;
@@ -40,7 +40,7 @@ class TeslaGlanceView extends WatchUi.GlanceView {
         if (age.length() > 0) {
             line += " · " + age;
         }
-        dc.setColor(locked == false ? Graphics.COLOR_ORANGE : Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(Screen.c(locked == false ? Graphics.COLOR_ORANGE : Graphics.COLOR_LT_GRAY), Graphics.COLOR_TRANSPARENT);
         dc.drawText(0, h * 0.72, Graphics.FONT_GLANCE, line, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 }

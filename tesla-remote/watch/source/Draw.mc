@@ -6,7 +6,7 @@ module Draw {
 
     // Padlock: shackle open (shifted up) when unlocked.
     function padlock(dc as Graphics.Dc, cx as Number, cy as Number, locked as Boolean, color as Graphics.ColorType) as Void {
-        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(Screen.c(color), Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(4);
         var lift = locked ? 0 : 7;
         dc.drawArc(cx, cy - 6 - lift, 8, Graphics.ARC_COUNTER_CLOCKWISE, 0, 180);
@@ -18,7 +18,7 @@ module Draw {
 
     // Bluetooth rune (about 12×18 px).
     function bluetooth(dc as Graphics.Dc, cx as Number, cy as Number, color as Graphics.ColorType) as Void {
-        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(Screen.c(color), Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(2);
         dc.drawLine(cx, cy - 9, cx, cy + 9);
         dc.drawLine(cx, cy - 9, cx + 5, cy - 4);
@@ -40,13 +40,13 @@ module Draw {
         } else {
             phone(dc, x0 + 6, cy, color, false);
         }
-        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(Screen.c(color), Graphics.COLOR_TRANSPARENT);
         dc.drawText(x0 + 22, cy, font, text, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
     // Small phone outline (about 12×20 px); crossed = struck through (no phone).
     function phone(dc as Graphics.Dc, cx as Number, cy as Number, color as Graphics.ColorType, crossed as Boolean) as Void {
-        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(Screen.c(color), Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(2);
         dc.drawRoundedRectangle(cx - 6, cy - 10, 12, 20, 3);
         dc.drawLine(cx - 2, cy + 6, cx + 2, cy + 6);
@@ -58,7 +58,7 @@ module Draw {
 
     // Bigger phone icon for full-screen messages.
     function bigPhone(dc as Graphics.Dc, cx as Number, cy as Number, crossed as Boolean) as Void {
-        dc.setColor(Graphics.COLOR_ORANGE, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(Screen.c(Graphics.COLOR_ORANGE), Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(5);
         dc.drawRoundedRectangle(cx - 18, cy - 30, 36, 60, 8);
         dc.drawLine(cx - 6, cy + 20, cx + 6, cy + 20);
@@ -69,7 +69,7 @@ module Draw {
     }
 
     function checkMark(dc as Graphics.Dc, cx as Number, cy as Number, size as Number) as Void {
-        dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(Screen.c(Graphics.COLOR_GREEN), Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(8);
         dc.drawLine(cx - size, cy, cx - size / 3, cy + size * 2 / 3);
         dc.drawLine(cx - size / 3, cy + size * 2 / 3, cx + size, cy - size * 2 / 3);
@@ -77,7 +77,7 @@ module Draw {
     }
 
     function cross(dc as Graphics.Dc, cx as Number, cy as Number, size as Number) as Void {
-        dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(Screen.c(Graphics.COLOR_RED), Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(8);
         dc.drawLine(cx - size, cy - size, cx + size, cy + size);
         dc.drawLine(cx - size, cy + size, cx + size, cy - size);
@@ -88,13 +88,15 @@ module Draw {
     function ring(dc as Graphics.Dc, fraction as Float, color as Graphics.ColorType, width as Number) as Void {
         var cx = dc.getWidth() / 2;
         var cy = dc.getHeight() / 2;
-        var r = cx - width / 2 - 4;
+        var r = (cx < cy ? cx : cy) - width / 2 - 4; // (rectangular screens: the shorter side)
         dc.setPenWidth(width);
-        dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawCircle(cx, cy, r);
+        if (!Screen.mono()) { // (black-and-white: no track, or the fill wouldn't show)
+            dc.setColor(Screen.c(Graphics.COLOR_DK_GRAY), Graphics.COLOR_TRANSPARENT);
+            dc.drawCircle(cx, cy, r);
+        }
         if (fraction > 0.0) {
             var f = fraction > 1.0 ? 1.0 : fraction;
-            dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+            dc.setColor(Screen.c(color), Graphics.COLOR_TRANSPARENT);
             if (f >= 0.999) {
                 dc.drawCircle(cx, cy, r);
             } else {
@@ -106,8 +108,8 @@ module Draw {
 
     // Wrapped text in a box (for messages).
     function wrapped(dc as Graphics.Dc, text as String, font as Graphics.FontType, cy as Number, width as Number, color as Graphics.ColorType) as Void {
-        var fitted = Graphics.fitTextToArea(text, font, width, dc.getHeight() / 3, true);
-        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        var fitted = Screen.fit(dc, text, font, width, dc.getHeight() / 3);
+        dc.setColor(Screen.c(color), Graphics.COLOR_TRANSPARENT);
         dc.drawText(dc.getWidth() / 2, cy, font, fitted, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 

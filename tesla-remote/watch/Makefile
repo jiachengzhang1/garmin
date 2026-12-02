@@ -14,7 +14,7 @@ KEY := ../../.developer_key
 DEVICE := fr970
 OUT := bin/TeslaRemote.prg
 
-.PHONY: build test sim sim-start release key key-release sim-key
+.PHONY: build test sim sim-start release key key-release sim-key test-devices
 
 # -l 3 = strict type checking: many bugs are caught at build time.
 build:
@@ -66,3 +66,10 @@ sim-key: sim-start
 	@mkdir -p bin
 	"$(MONKEYC)" -f sim-key.jungle -d $(DEVICE) -o bin/WatchKey-sim.prg -y $(KEY) -l 3 -w
 	"$(MONKEYDO)" bin/WatchKey-sim.prg $(DEVICE)
+
+# Key edition on every watch in the SDK (Connect IQ 3.1+): build, unit tests,
+# and the real app with an autopilot (setup, check, lock, unlock against the
+# pretend car) under each watch's memory limit. Takes a while. Results:
+# bin/devtest/results.tsv. One watch: tools/test-devices.sh fenix6
+test-devices: sim-start
+	tools/test-devices.sh
