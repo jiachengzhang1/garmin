@@ -16,15 +16,22 @@ needed. Nothing else.
 It can't reach you or your car: it has no internet permission, no server address and no pairing.
 Each watch makes its own key and is added to its own car with that car's key card.
 
+## Which cars
+
+Model 3 (tested on a 2023), Model Y, Model S and X from 2021, and Cybertruck use the same
+Bluetooth key protocol, so they should all work; only the Model 3 is tested so far. **Model S and
+X made before 2021 don't support it.** Details and sources:
+[README → Which Teslas?](../../README.md#which-teslas)
+
 ## For a friend: set it up once (5 minutes, in the car)
 
 1. Install **Watch Key for Tesla** from the Connect IQ Store.
 2. In the **Garmin Connect** app on the phone: the watch → Apps → Watch Key for Tesla →
    **Settings** → **Car VIN**. The VIN is on the windscreen (driver's side) or in the Tesla app.
    ✅ The watch now shows *Set up key*.
-3. Sit in the car with the **key card**. On the watch press **START** (*Set up key*) → **START**.
+3. Sit in the car with the **key card** (or key fob). On the watch press **START** (*Set up key*) → **START**.
    If the watch asks *"Unknown BLE will use an open connection"*, choose **Continue**.
-4. **Tap the key card** on the console, then **Confirm** on the car's screen.
+4. **Tap the key card** (or key fob) on the console, then **Confirm** on the car's screen.
 5. On the watch press **START** again. ✅ *Your watch is now a key for this car.*
    It goes back to the home screen by itself.
 
@@ -95,10 +102,10 @@ Paste as is (Garmin rejects `<` and `>`).
 ```text
 Turn your Garmin watch into a Bluetooth key for your own Tesla: lock and unlock standing next to the car, without your phone.
 
-Set up once, sitting in the car with your key card:
+Set up once, sitting in the car with your key card or key fob:
 1. In the Garmin Connect app, open this app's Settings and enter your car's VIN (on the windscreen or in the Tesla app).
 2. Open the app on the watch: press START (Set up key), then START.
-3. Tap the key card on the console, confirm on the car's screen, then press START.
+3. Tap the key card or key fob on the console, confirm on the car's screen, then press START.
 
 Every day: press START to lock, hold START to unlock. Opening the app shows whether the car is locked (read over Bluetooth, read-only).
 
@@ -107,6 +114,8 @@ Safety:
 - Unlock needs a hold and the watch on your wrist. You can switch unlock off in the settings.
 - Remove it any time: delete the key in the car (Controls, then Locks), then Remove from watch.
 - Never leave your phone in the car.
+
+Cars: Model 3, Model Y, Model S and X from 2021, and Cybertruck (tested on Model 3). Model S and X made before 2021 are not supported.
 
 Works on Garmin watches with Bluetooth and Connect IQ 3.1 or newer: see Compatible Devices. Not on the black-and-white Instinct 2 family (not enough memory).
 

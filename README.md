@@ -54,6 +54,26 @@ lock/unlock, warm up, defrost, charging, Sentry. Includes the Bluetooth key.
 
 Not made by or affiliated with Tesla, Inc. Open source under the [MIT License](LICENSE).
 
+## Which Teslas?
+
+Both apps' Bluetooth key uses Tesla's vehicle-command protocol, the one Tesla's own phone key
+speaks.
+
+| Car | Bluetooth key | Notes |
+|---|---|---|
+| Model 3 (all years, incl. 2024+ "Highland") | ✅ **Tested** | On a 2023 Model 3 |
+| Model Y (all years, incl. 2025+ "Juniper") | ✅ Should work | Same platform and protocol as Model 3; not tested yet |
+| Model S / X 2021 and newer | ✅ Should work | Supported by Tesla's SDK; not tested yet |
+| Cybertruck | ✅ Should work | Tesla's SDK covers it; not tested yet |
+| Model S / X before 2021 | ❌ No | Tesla: pre-2021 Model S and X "do not support this new protocol" |
+
+Adding the key needs the car's **key card or key fob** tapped on the console, then Confirm on the
+car's screen. Keep the car's software up to date. Tried it on a car marked "should work"? Please
+open an issue saying whether it worked (and, if not, what the watch's *Bluetooth key → Debug log*
+showed). Sources: Tesla's [vehicle-command](https://github.com/teslamotors/vehicle-command) SDK and
+its [tesla-control](https://github.com/teslamotors/vehicle-command/blob/main/cmd/tesla-control/README.md)
+guide.
+
 ## Which docs do I need?
 
 | I want to… | Read |
