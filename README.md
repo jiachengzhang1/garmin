@@ -52,7 +52,7 @@ lock/unlock, warm up, defrost, charging, Sentry. Includes the Bluetooth key.
 </tr>
 </table>
 
-Not made by or affiliated with Tesla, Inc.
+Not made by or affiliated with Tesla, Inc. Open source under the [MIT License](LICENSE).
 
 ## Which docs do I need?
 
@@ -95,3 +95,9 @@ garmin/
   shared/              reusable Monkey C code (when a 2nd app needs it)
   CLAUDE.md            rules for contributors and agents
 ```
+
+## License
+
+[MIT](LICENSE). Use it, change it, share it; keep the copyright notice. It comes with no warranty:
+these apps can lock and unlock a car, so read [SECURITY.md](tesla-remote/SECURITY.md) and test
+with your own car before you rely on them.
